@@ -1,0 +1,17 @@
+{
+  "name": "opencode-storyclaw",
+  "version": "1.0.0",
+  "description": "OpenCode plugin: novel to storyboard text generation pipeline",
+  "type": "module",
+  "main": "src/plugin.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@opencode-ai/plugin": "latest"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}
