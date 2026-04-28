@@ -2,7 +2,7 @@
 
 ## 概述
 
-将 [story-claw](https://github.com/ZC89757/story-claw) 的小说→短剧分镜生成流水线改造为 OpenCode 插件，去掉图片生成功能，专注于生成文本产物：剧本、结构化场景数据、角色/场景/道具设定（含生图提示词）、分镜脚本（含视频生成提示词）。
+OpenCode 插件，将小说自动改编为短剧分镜文本产物：剧本、结构化场景数据、角色/场景/道具设定（含生图提示词）、分镜脚本（含视频生成提示词）。不生成图片，专注于文本输出。
 
 插件使用 OpenCode 配置的模型套餐，不自建 LLM 调用层。
 
@@ -293,27 +293,19 @@ opencode-storyclaw/
 ### 依赖
 
 - `@opencode-ai/plugin` — OpenCode plugin API（tool helper、Zod schema）
-- 无其他外部依赖（去掉 pi-coding-agent、typebox、image-gen）
+- 无其他外部依赖
 
-### 与原版 story-claw 的差异
+## 设计要点
 
-| 原版 | 本插件 |
-|------|--------|
-| 自建 agent.ts + pi-coding-agent | 使用 OpenCode 自身 LLM |
-| 自建 config.json + API key | 使用 OpenCode 配置的模型 |
-| image-gen.ts + Gemini 生图 | 无图片生成，只输出文本提示词 |
-| 角色/场景为 .png | 角色/场景/道具为 .md 设定文件 |
-| panels_*.json (机器可读) | panels/*.md (人可读，含视频提示词) |
-| character_frames/ + storyboard_panels/ | 去掉，无图片产物 |
-| 无道具系统 | 新增 props/ 目录和道具提示词 |
-| 无编号系统 | characters001/scenes001/prop001 编号 |
-| sub-agent 校验循环 | 去掉（无图片可校验） |
-| 文件名无 ID | 文件名含编号便于手动匹配 |
-| 服装固定在角色图 | 服装可随剧情变化，固定特征不变 |
+- 使用 OpenCode 自身 LLM，不额外配置 API key
+- 只输出文本提示词，不生成图片
+- 角色/场景/道具为 .md 设定文件，含可复用提示词
+- 分镜为 Markdown 格式（人可读，含视频提示词和资源标记）
+- 文件名含编号（characters001/scenes001/prop001），便于手动匹配参考图
+- 服装可随剧情变化，固定特征不变
+- 新增 props/ 目录和道具提示词系统
 
 ## `scene_data.json` schema
-
-在原版基础上增加道具字段：
 
 ```json
 {
@@ -395,7 +387,7 @@ opencode-storyclaw/
 ## 实现约束
 
 1. 所有工具使用 OpenCode `tool()` helper 定义，Zod schema
-2. 不引入 `@sinclair/typebox`、`@mariozechner/pi-coding-agent` 等原版依赖
+2. 不引入额外的 LLM 或生图相关依赖
 3. 文件操作使用 Node.js `fs` 模块
 4. 路径管理统一在 `paths.ts` 中
 5. 中文文件名和目录名需正确处理（Windows 环境）
