@@ -1,6 +1,6 @@
 {
   "name": "opencode-storyclaw",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "OpenCode plugin: novel to storyboard text generation pipeline - AI-powered short drama script, character/scene/prop settings, and storyboard video prompts",
   "type": "module",
   "main": "src/plugin.ts",
