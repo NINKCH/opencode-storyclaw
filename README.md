@@ -21,12 +21,71 @@ OpenCode 插件：AI 驱动的小说转短剧分镜文本生成工具。输入�
 | D 分镜导演 | 逐 beat 生成分镜脚本（含视频提示词） | `direct_storyboard` |
 | E 元数据保存 | 汇总本集数据，更新跨集进度 | `save_episode_meta` |
 
+## 全局风格控制
+
+每部小说都有一个 `全局风格设定.json`，统一控制所有生成的角色、场景、道具提示词和分镜脚本的视觉风格。从剧本创作到每一集的分镜导演，全部产物都会读取这个文件，确保整体风格不跑偏。
+
+### 风格维度
+
+| 字段 | 作用 | 示例值 |
+|------|------|--------|
+| `visual_style` | 整体视觉风格 | 真人写实摄影、日系动画、3D动画、水彩插画、赛博朋克 |
+| `color_tone` | 色调倾向 | 自然色调、冷色调、暖色调、高饱和度、黑白 |
+| `lighting` | 光线风格 | 自然光、电影光影、柔和光线、霓虹灯光 |
+| `atmosphere` | 整体氛围 | 写实生活化、暗黑悬疑、欢快明亮、史诗感、恐怖 |
+| `character_art_style` | 角色参考图提示词中的风格描述 | 真人写实风格，像真实照片一样 |
+| `scene_art_style` | 场景底图提示词中的风格描述 | 真人写实摄影风格 |
+| `prop_art_style` | 道具参考图提示词中的风格描述 | 高细节，真人写实风格 |
+| `target_platform` | 目标生成平台 | 可灵AI/即梦AI |
+| `video_style` | 视频生成风格 | 真人实拍质感、动画质感、电影质感 |
+| `forbidden_words` | 提示词中禁止出现的风格词 | `["卡通", "漫画", "动漫"]` |
+| `custom_prompt_prefix` | 所有提示词自动添加的前缀 | 可留空 |
+| `custom_prompt_suffix` | 所有提示词自动添加的后缀 | 自然光影 |
+| `notes` | 附加风格说明（LLM 生成时会参考） | 角色脸型要偏圆润，场景偏日式校园 |
+
+### 配置风格
+
+首次使用时自动创建默认配置（真人写实风格）。你可以随时修改：
+
+```
+/story-custom 我的小说 style
+```
+
+或直接用自然语言：
+
+```
+把《我的小说》改成日系动画风格，色调偏暖
+```
+
+LLM 会调用 `init_novel_style` 工具更新配置。修改后，后续新生成的角色/场景/道具设定和分镜脚本会使用新风格，已有资源不受影响。
+
+### 默认配置
+
+```json
+{
+  "visual_style": "真人写实摄影",
+  "color_tone": "自然色调",
+  "lighting": "自然光",
+  "atmosphere": "写实生活化",
+  "character_art_style": "真人写实风格，像真实照片一样",
+  "scene_art_style": "真人写实摄影风格",
+  "prop_art_style": "高细节，真人写实风格",
+  "target_platform": "可灵AI/即梦AI",
+  "video_style": "真人实拍质感",
+  "forbidden_words": ["卡通", "漫画", "简笔画", "动漫", "手绘", "插画"],
+  "custom_prompt_prefix": "",
+  "custom_prompt_suffix": "自然光影",
+  "notes": ""
+}
+```
+
 ## 输出目录结构
 
 ```
 workspace/
 └── {小说名}/
     ├── 改编进度.json              # 跨集进度 + 资源 ID 计数器
+    ├── 全局风格设定.json          # 视觉风格控制（跨集共享）
     ├── characters/                # 角色设定（跨集共享）
     │   ├── characters001-魏俊熙.md
     │   └── characters002-学姐.md
@@ -64,6 +123,16 @@ workspace/
 包含正面全身、侧面全身、背面全身及正面脸部特写，自然光影
 ```
 
+提示词中的风格描述来自 `全局风格设定.json` 的 `character_art_style`。切换为动画风格后，新生成的角色提示词会自动变为：
+
+```
+日系动画风格，18岁少年，身材偏瘦，短发，单眼皮，肤色偏白，
+蓝色T恤、牛仔裤、双肩背包，自然正面表情，白色纯净背景，
+包含正面全身、侧面全身、背面全身及正面脸部特写，柔和光线
+```
+
+场景和道具同理，分别读取 `scene_art_style` 和 `prop_art_style`。
+
 ### 分镜脚本 `panels_scene_01_beat01.md`
 
 ```markdown
@@ -100,6 +169,7 @@ workspace/
 
 | 机制 | 作用 |
 |------|------|
+| 全局风格设定 | 统一控制所有产物的视觉风格，跨集不跑偏 |
 | 滑动窗口回顾 | 最近 2 集源章节作为上下文 |
 | 剧情摘要 | 累积全局剧情概要 |
 | 悬念钩子 | 上集未解决悬念传递到下集 |
@@ -111,7 +181,17 @@ workspace/
 
 ## 安装
 
-### 方式一：本地插件
+### 方式一：npm 包（推荐）
+
+在 `opencode.json` 中配置：
+
+```json
+{
+  "plugin": ["opencode-storyclaw"]
+}
+```
+
+### 方式二：本地插件
 
 将项目文件放入 OpenCode 插件目录：
 
@@ -127,16 +207,6 @@ cp -r src/plugin.ts src/tools src/utils ~/.config/opencode/plugins/storyclaw/
 
 ```bash
 cp src/commands/*.md .opencode/commands/
-```
-
-### 方式二：npm 包
-
-在 `opencode.json` 中配置：
-
-```json
-{
-  "plugin": ["opencode-storyclaw"]
-}
 ```
 
 ## 使用
@@ -173,6 +243,14 @@ cp src/commands/*.md .opencode/commands/
 
 LLM 会自动调用对应的工具完成流水线。
 
+### 切换风格
+
+```
+把《我的小说》改成赛博朋克风格，暗黑氛围，霓虹灯光
+```
+
+LLM 会调用 `init_novel_style` 更新 `全局风格设定.json`，后续生成的所有资源自动使用新风格。
+
 ## 工具列表
 
 | 工具名 | 说明 |
@@ -185,6 +263,7 @@ LLM 会自动调用对应的工具完成流水线。
 | `generate_prop` | 生成道具设定 .md（含参考图提示词） |
 | `direct_storyboard` | 生成分镜脚本 .md（含视频提示词和资源标记） |
 | `save_episode_meta` | 保存本集元数据并更新改编进度 |
+| `init_novel_style` | 初始化或更新全局风格设定 |
 
 ## 技术栈
 
