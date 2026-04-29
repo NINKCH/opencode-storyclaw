@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { tool } from "@opencode-ai/plugin";
 import { novelPaths, PATHS } from "../utils/paths.js";
+import { readGlobalStyle, styleToPromptContext } from "../utils/style.js";
 
 const ADAPTATION_PRINCIPLES = `## 改编原则
 
@@ -282,6 +283,18 @@ export const scanNovelTool = tool({
         chapterList.push(`== 待改编章节 ==`, ...mainParts);
       }
 
+      let styleContext = "";
+      try {
+        const style = await readGlobalStyle(novelName);
+        styleContext = [
+          ``,
+          `== 全局风格设定 ==`,
+          styleToPromptContext(style),
+          ``,
+          `请在剧本的场景描述和画面描写中贯彻以上风格。`,
+        ].join("\n");
+      } catch { /* 风格文件不存在，使用默认 */ }
+
       const result = [
         `小说《${novelName}》扫描完成。`,
         `文件夹: ${folder}`,
@@ -289,6 +302,7 @@ export const scanNovelTool = tool({
         windowNote,
         `== 改编进度 ==`,
         progressSection,
+        styleContext,
         ``,
         `== 章节列表 ==`,
         ...chapterList,

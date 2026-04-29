@@ -1,9 +1,23 @@
 {
   "name": "opencode-storyclaw",
   "version": "1.0.0",
-  "description": "OpenCode plugin: novel to storyboard text generation pipeline",
+  "description": "OpenCode plugin: novel to storyboard text generation pipeline - AI-powered short drama script, character/scene/prop settings, and storyboard video prompts",
   "type": "module",
   "main": "src/plugin.ts",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "novel",
+    "storyboard",
+    "short-drama",
+    "ai",
+    "llm"
+  ],
+  "license": "MIT",
+  "files": [
+    "src/",
+    "README.md"
+  ],
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit"

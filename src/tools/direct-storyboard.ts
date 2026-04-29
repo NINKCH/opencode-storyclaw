@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { tool } from "@opencode-ai/plugin";
 import { novelPaths } from "../utils/paths.js";
+import { readGlobalStyle, styleToPromptContext } from "../utils/style.js";
 
 const STORYBOARD_RULES = `
 【分镜提示词写作规则】
@@ -125,6 +126,9 @@ export const directStoryboardTool = tool({
 
       const novelDir = novelPaths.workspaceDir(novelName);
 
+      const style = await readGlobalStyle(novelName);
+      const styleContext = styleToPromptContext(style);
+
       let characterRefText = "";
       const chars: any[] = sceneData.characters ?? [];
       for (const c of chars) {
@@ -192,6 +196,8 @@ export const directStoryboardTool = tool({
         `场景数据已读取。`,
         ``,
         `请为该 beat 设计分镜，直接输出 Markdown 格式的分镜脚本。`,
+        ``,
+        styleContext,
         ``,
         `场景信息：${scene.location}（${scene.scene_type}）`,
         `该 beat 是${isEstablishing ? "建立镜头 beat（第 1 张 panel 用全景或远景）" : "非建立镜头 beat（所有 panel 一律用近景或特写）"}`,

@@ -16,6 +16,9 @@ export const novelPaths = {
   progress: (novelName: string) =>
     path.join(PATHS.workspace, novelName, "改编进度.json"),
 
+  globalStyle: (novelName: string) =>
+    path.join(PATHS.workspace, novelName, "全局风格设定.json"),
+
   script: (novelName: string, episodeNum: number) =>
     path.join(
       PATHS.workspace,

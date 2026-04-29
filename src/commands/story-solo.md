@@ -9,6 +9,11 @@ subtask: true
 
 **执行流程：**
 
+0. **风格初始化（仅首次）**
+   - 检查 workspace/{小说名}/全局风格设定.json 是否存在
+   - 如果不存在，调用 init_novel_style 创建（使用默认真人写实风格）
+   - 如果用户在参数中指定了风格，使用用户指定的参数
+
 1. **Stage A — 剧本创作**
    - 调用 scan_novel，参数 novel_name="$ARGUMENTS"
    - 根据返回的章节内容和改编原则，生成一集完整的短剧剧本

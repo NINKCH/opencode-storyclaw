@@ -7,6 +7,7 @@ import { generateSceneTool } from "./tools/generate-scene.js";
 import { generatePropTool } from "./tools/generate-prop.js";
 import { directStoryboardTool } from "./tools/direct-storyboard.js";
 import { saveEpisodeMetaTool } from "./tools/save-episode-meta.js";
+import { initNovelStyleTool } from "./tools/init-novel-style.js";
 
 export const StoryClawPlugin: Plugin = async (ctx) => {
   return {
@@ -19,6 +20,7 @@ export const StoryClawPlugin: Plugin = async (ctx) => {
       generate_prop: generatePropTool,
       direct_storyboard: directStoryboardTool,
       save_episode_meta: saveEpisodeMetaTool,
+      init_novel_style: initNovelStyleTool,
     },
   };
 };
