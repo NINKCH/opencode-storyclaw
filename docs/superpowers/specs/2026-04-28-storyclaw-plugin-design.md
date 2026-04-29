@@ -22,6 +22,7 @@ OpenCode 插件，将小说自动改编为短剧分镜文本产物：剧本、�
 workspace/
 └── {小说名}/
     ├── 改编进度.json              # 跨集进度 + ID 计数器
+    ├── 全局风格设定.json          # 视觉风格控制（跨集共享）
     ├── characters/                # 角色设定（跨集共享）
     │   ├── characters001-魏俊熙.md
     │   └── characters002-学姐.md
@@ -40,6 +41,45 @@ workspace/
             └── panels_scene_01_beat02.md
 ```
 
+## 全局风格控制
+
+每部小说有一个 `全局风格设定.json`（与 `改编进度.json` 同级），统一控制所有生成的提示词和分镜脚本的视觉风格。
+
+### 风格文件 `全局风格设定.json`
+
+```json
+{
+  "visual_style": "真人写实摄影",
+  "color_tone": "自然色调",
+  "lighting": "自然光",
+  "atmosphere": "写实生活化",
+  "character_art_style": "真人写实风格，像真实照片一样",
+  "scene_art_style": "真人写实摄影风格",
+  "prop_art_style": "高细节，真人写实风格",
+  "target_platform": "可灵AI/即梦AI",
+  "video_style": "真人实拍质感",
+  "forbidden_words": ["卡通", "漫画", "简笔画", "动漫", "手绘", "插画"],
+  "custom_prompt_prefix": "",
+  "custom_prompt_suffix": "自然光影",
+  "notes": ""
+}
+```
+
+### 风格注入点
+
+| 阶段 | 注入方式 |
+|------|----------|
+| Stage A 剧本创作 | `scan_novel` 读取风格文件，将风格上下文注入剧本生成 prompt |
+| Stage C 角色生成 | `generate_character` 使用 `character_art_style` 构建提示词 |
+| Stage C 场景生成 | `generate_scene` 使用 `scene_art_style` 构建提示词 |
+| Stage C 道具生成 | `generate_prop` 使用 `prop_art_style` 构建提示词 |
+| Stage D 分镜导演 | `direct_storyboard` 注入完整风格上下文，控制视频提示词风格 |
+
+### 风格工具
+
+- `init_novel_style`：初始化或更新全局风格设定。首次改编时自动创建默认配置，后续可随时修改。
+- 修改风格后，新生成的资源使用新风格，已有资源不受影响。
+
 ## 核心文件格式
 
 ### 角色 `.md`
@@ -54,9 +94,12 @@ workspace/
 {默认穿着描述}
 
 ## 参考图提示词
-真人写实风格，{固定特征}，{默认服装}，自然正面表情，白色纯净背景，
-包含正面全身、侧面全身、背面全身及正面脸部特写，自然光影
+{custom_prompt_prefix}，{character_art_style}，{固定特征}，{默认服装}，
+自然正面表情，白色纯净背景，包含正面全身、侧面全身、背面全身及正面脸部特写，
+{custom_prompt_suffix}
 ```
+
+提示词中的风格描述来自 `全局风格设定.json`，切换风格后新生成的角色自动使用新的 `character_art_style`。
 
 ### 场景 `.md`
 
@@ -67,8 +110,9 @@ workspace/
 {左侧、右侧、中景/背景、前景的物理实体描述}
 
 ## 参考图提示词
-真人写实摄影风格，自然光，无人物，{场景名}的全景远景镜头，
-场景：{空间描述拼接}，画面清晰，高分辨率，无人物无水印
+{custom_prompt_prefix}，{scene_art_style}，{lighting}，无人物，
+{场景名}的全景远景镜头，场景：{空间描述拼接}，画面清晰，高分辨率，无人物无水印，
+{custom_prompt_suffix}
 ```
 
 ### 道具 `.md`
@@ -80,7 +124,8 @@ workspace/
 {道具外观、材质、尺寸等}
 
 ## 参考图提示词
-{道具描述}，白色纯净背景，高细节，真人写实风格，自然光
+{custom_prompt_prefix}，{道具描述}，白色纯净背景，高细节，{prop_art_style}，
+{custom_prompt_suffix}
 ```
 
 ### 分镜脚本 `panels_scene_XX_beatXX.md`
@@ -177,13 +222,14 @@ workspace/
 ### Stage A：剧本创作
 
 - **工具：** `scan_novel` + `save_script`
-- **输入：** 小说章节文件 + 改编进度
+- **输入：** 小说章节文件 + 改编进度 + 全局风格设定
 - **输出：** `epXX/{小说名}_第X集.md`
 - **机制：**
   - 滑动窗口读取章节（80K 字符预算）
   - 最近 2 集的源章节作为回顾
   - 注入上一集 `episode_meta.json` 的 hooks + summary
   - 注入改编原则（忠于原著、每集有钩子、台词口语化等）
+  - 读取 `全局风格设定.json`，将视觉风格、氛围等注入剧本生成 prompt
 
 ### Stage B：剧本解析
 
@@ -198,22 +244,23 @@ workspace/
 ### Stage C：资源生成（角色/场景/道具提示词）
 
 - **工具：** `generate_character`、`generate_scene`、`generate_prop`
-- **输入：** `scene_data.json` + 改编进度中的已有资源列表
+- **输入：** `scene_data.json` + 改编进度中的已有资源列表 + 全局风格设定
 - **输出：** `characters/*.md`、`scenes/*.md`、`props/*.md`
 - **机制：**
   - 对比 `scene_data.json` 中的角色/场景/道具与 `改编进度.json` 中的已有资源
   - 已有 → 跳过（复用现有 `.md`）
-  - 新增 → 分配下一个 ID，生成 `.md` 设定文件
+  - 新增 → 分配下一个 ID，读取 `全局风格设定.json` 构建提示词，生成 `.md` 设定文件
   - 更新 `改编进度.json` 的 `next_id` 计数器
 
 ### Stage D：分镜导演
 
 - **工具：** `direct_storyboard`
-- **输入：** `scene_data.json` + 角色/场景/道具 `.md` 文件
+- **输入：** `scene_data.json` + 角色/场景/道具 `.md` 文件 + 全局风格设定
 - **输出：** `epXX/panels/panels_scene_XX_beatXX.md`
 - **机制：**
   - 逐 beat 设计分镜
   - 读取涉及的角色的 `.md` 获取固定特征和当前服装
+  - 读取 `全局风格设定.json`，将完整风格上下文注入分镜生成
   - 在提示词中使用 `【characters001】` 等标记引用角色/场景/道具
   - 景别规则：建立镜头 beat → 首张全景/远景，其余近景/特写；非建立镜头 → 全部近景/特写
   - 时长规则：全景 4-6秒，近景 2-4秒，特写 1-2秒
@@ -234,6 +281,7 @@ workspace/
 
 | 机制 | 作用 | 数据来源 |
 |------|------|----------|
+| 全局风格设定 | 统一所有产物视觉风格，跨集不跑偏 | `全局风格设定.json` |
 | 滑动窗口回顾 | 最近 2 集源章节作为上下文 | `scan_novel` |
 | 剧情摘要 | 累积全局剧情概要 | `改编进度.json` → `global_summary` |
 | 悬念钩子 | 上集未解决悬念传递 | `改编进度.json` → `active_hooks` |
@@ -260,13 +308,15 @@ opencode-storyclaw/
 │   │   ├── generate-scene.ts      # generate_scene
 │   │   ├── generate-prop.ts       # generate_prop
 │   │   ├── direct-storyboard.ts   # direct_storyboard
-│   │   └── save-episode-meta.ts   # save_episode_meta
+│   │   ├── save-episode-meta.ts   # save_episode_meta
+│   │   └── init-novel-style.ts    # init_novel_style（风格初始化）
 │   ├── commands/
 │   │   ├── story-solo.md          # /story-solo 全自动
 │   │   ├── story-custom.md        # /story-custom 分步
 │   │   └── story-status.md        # /story-status 进度查看
 │   └── utils/
-│       └── paths.ts               # 路径管理
+│       ├── paths.ts               # 路径管理
+│       └── style.ts               # 全局风格读取 + 提示词上下文生成
 ```
 
 ### OpenCode 注册方式
@@ -280,6 +330,7 @@ opencode-storyclaw/
    - `generate_prop` — 道具设定生成
    - `direct_storyboard` — 分镜导演
    - `save_episode_meta` — 元数据保存
+   - `init_novel_style` — 全局风格设定初始化/更新
 
 2. **Commands**（`.opencode/commands/`）：
    - `/story-solo` — 全自动 A→B→C→D→E
@@ -299,11 +350,12 @@ opencode-storyclaw/
 
 - 使用 OpenCode 自身 LLM，不额外配置 API key
 - 只输出文本提示词，不生成图片
-- 角色/场景/道具为 .md 设定文件，含可复用提示词
+- 全局风格控制（`全局风格设定.json`）统一管理视觉风格，所有生成阶段读取
+- 角色/场景/道具为 .md 设定文件，提示词风格从全局设定动态构建（不硬编码）
 - 分镜为 Markdown 格式（人可读，含视频提示词和资源标记）
 - 文件名含编号（characters001/scenes001/prop001），便于手动匹配参考图
 - 服装可随剧情变化，固定特征不变
-- 新增 props/ 目录和道具提示词系统
+- props/ 目录和道具提示词系统
 
 ## `scene_data.json` schema
 
@@ -382,7 +434,8 @@ opencode-storyclaw/
 
 ### 禁用词
 
-- 侧面光、阴影中、光线偏冷、氛围偏暗、黑暗
+- 内置禁用：侧面光、阴影中、光线偏冷、氛围偏暗、黑暗
+- 用户可通过 `全局风格设定.json` 的 `forbidden_words` 添加自定义禁用词
 
 ## 实现约束
 

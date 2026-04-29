@@ -1,10 +1,10 @@
-# StoryClaw OpenCode Plugin Implementation Plan
+﻿# StoryClaw OpenCode Plugin Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build an OpenCode plugin that transforms web novels into short drama storyboard text outputs (scripts, character/scene/prop settings with prompts, storyboard panels with video prompts) — no image generation.
+**Goal:** Build an OpenCode plugin that transforms web novels into short drama storyboard text outputs (scripts, character/scene/prop settings with prompts, storyboard panels with video prompts) 鈥?no image generation.
 
-**Architecture:** OpenCode Plugin using `tool()` helper from `@opencode-ai/plugin`. Multi-stage pipeline (A-E) registered as custom tools. Slash commands for quick access. All LLM calls delegated to OpenCode's configured model. File-based state in `workspace/{novel}/` with ID-tracked resources.
+**Architecture:** OpenCode Plugin using `tool()` helper from `@opencode-ai/plugin`. Multi-stage pipeline (A-E) registered as custom tools. Slash commands for quick access. All LLM calls delegated to OpenCode's configured model. File-based state in `workspace/{novel}/` with ID-tracked resources. Global style control via `鍏ㄥ眬椋庢牸璁惧畾.json` read by all generation stages.
 
 **Tech Stack:** TypeScript, `@opencode-ai/plugin` (tool helper + Zod), Node.js `fs` module
 
@@ -16,21 +16,23 @@
 
 ```
 opencode-storyclaw/
-├── package.json
-├── tsconfig.json
-├── src/
-│   ├── plugin.ts                     # Plugin entry, registers all tools
-│   ├── tools/
-│   │   ├── scan-novel.ts             # Tool: scan novel chapters + progress
-│   │   ├── save-script.ts            # Tool: save script .md + update progress
-│   │   ├── parse-script.ts           # Tool: parse script → scene_data.json
-│   │   ├── generate-character.ts     # Tool: generate character .md setting
-│   │   ├── generate-scene.ts         # Tool: generate scene .md setting
-│   │   ├── generate-prop.ts          # Tool: generate prop .md setting
-│   │   ├── direct-storyboard.ts      # Tool: generate storyboard panels .md
-│   │   └── save-episode-meta.ts      # Tool: save episode_meta.json + update progress
-│   └── utils/
-│       └── paths.ts                  # All path constants and helpers
+鈹溾攢鈹€ package.json
+鈹溾攢鈹€ tsconfig.json
+鈹溾攢鈹€ src/
+鈹?  鈹溾攢鈹€ plugin.ts                     # Plugin entry, registers all tools
+鈹?  鈹溾攢鈹€ tools/
+鈹?  鈹?  鈹溾攢鈹€ scan-novel.ts             # Tool: scan novel chapters + progress
+鈹?  鈹?  鈹溾攢鈹€ save-script.ts            # Tool: save script .md + update progress
+鈹?  鈹?  鈹溾攢鈹€ parse-script.ts           # Tool: parse script 鈫?scene_data.json
+鈹?  鈹?  鈹溾攢鈹€ generate-character.ts     # Tool: generate character .md setting
+鈹?  鈹?  鈹溾攢鈹€ generate-scene.ts         # Tool: generate scene .md setting
+鈹?  鈹?  鈹溾攢鈹€ generate-prop.ts          # Tool: generate prop .md setting
+鈹?  鈹?  鈹溾攢鈹€ direct-storyboard.ts      # Tool: generate storyboard panels .md
+鈹?  鈹?  鈹溾攢鈹€ save-episode-meta.ts      # Tool: save episode_meta.json + update progress
+鈹?  鈹?  鈹斺攢鈹€ init-novel-style.ts       # Tool: init/update global style config
+鈹?  鈹斺攢鈹€ utils/
+鈹?      鈹溾攢鈹€ paths.ts                  # All path constants and helpers
+鈹?      鈹斺攢鈹€ style.ts                  # Global style reader + prompt context builder
 ```
 
 ---
@@ -85,7 +87,7 @@ opencode-storyclaw/
 
 - [ ] **Step 3: Install dependencies**
 
-Run: `cd D:\Develop\OpenCode\小说剧本插件启动\opencode-storyclaw && npm install`
+Run: `cd D:\Develop\OpenCode\灏忚鍓ф湰鎻掍欢鍚姩\opencode-storyclaw && npm install`
 
 - [ ] **Step 4: Commit**
 
@@ -124,14 +126,14 @@ export const novelPaths = {
     path.join(PATHS.workspace, novelName, `ep${String(episodeNum).padStart(2, "0")}`),
 
   progress: (novelName: string) =>
-    path.join(PATHS.workspace, novelName, "改编进度.json"),
+    path.join(PATHS.workspace, novelName, "鏀圭紪杩涘害.json"),
 
   script: (novelName: string, episodeNum: number) =>
     path.join(
       PATHS.workspace,
       novelName,
       `ep${String(episodeNum).padStart(2, "0")}`,
-      `${novelName}_第${episodeNum}集.md`,
+      `${novelName}_绗?{episodeNum}闆?md`,
     ),
 
   sceneData: (novelName: string, episodeNum: number) =>
@@ -196,7 +198,7 @@ git commit -m "feat: add path utilities"
 
 ---
 
-### Task 3: Tool — scan_novel
+### Task 3: Tool 鈥?scan_novel
 
 **Files:**
 - Create: `src/tools/scan-novel.ts`
@@ -206,8 +208,8 @@ Scans novel folder for chapter files, reads progress, returns chapter text + ada
 - [ ] **Step 1: Create scan-novel.ts**
 
 Key behaviors from original `scan-novel.ts`:
-- Find novel folder from `改编进度.json` `source_path` or fallback search in WORK_DIR
-- Read chapter files matching `第{N}章 {标题}.txt`
+- Find novel folder from `鏀圭紪杩涘害.json` `source_path` or fallback search in WORK_DIR
+- Read chapter files matching `绗瑊N}绔?{鏍囬}.txt`
 - Sliding window: 80K char budget, last 2 episodes' chapters as review
 - Inject adaptation principles + output format spec
 - Return all context for LLM to generate script
@@ -218,60 +220,50 @@ import path from "node:path";
 import { tool } from "@opencode-ai/plugin";
 import { novelPaths, PATHS } from "../utils/paths.js";
 
-const ADAPTATION_PRINCIPLES = `## 改编原则
+const ADAPTATION_PRINCIPLES = `## 鏀圭紪鍘熷垯
 
-1. **忠于原著**：原著的核心冲突、高潮、关键反转、重要对话必须保留，不得为了压缩篇幅而删除。
-2. **场景连贯**：场景之间必须有因果衔接，角色的空间转移需要通过台词、画外音或简短过渡画面交代。禁止无铺垫的场景跳转。
-3. **每集必须有钩子**：结尾必须留悬念——未解之谜、新角色登场、反转、倒计时临近——逼迫观众看下一集。
-4. **内心→视觉**：小说的心理活动转化为表情特写、动作细节、简短画外音（不超过20字）。
-5. **强化微表情**：给关键角色加视觉细节（目光闪烁、搓手指、光线变化等），增强画面张力。
-6. **台词口语化**：小说的书面语改为口语化的短句，每句台词不超过20字。
-7. **每集 3~8 个场景**：节奏不能太快也不能太拖。
-8. **文字信息处理**：场景中的短文字（几个字的标语、石碑等）可以在画面中描述；长文字（校规条目、手机屏幕上的段落等）必须通过角色朗读、对话或画外音传递，不要写成画面特写。`;
+1. **蹇犱簬鍘熻憲**锛氬師钁楃殑鏍稿績鍐茬獊銆侀珮娼€佸叧閿弽杞€侀噸瑕佸璇濆繀椤讳繚鐣欙紝涓嶅緱涓轰簡鍘嬬缉绡囧箙鑰屽垹闄ゃ€?2. **鍦烘櫙杩炶疮**锛氬満鏅箣闂村繀椤绘湁鍥犳灉琛旀帴锛岃鑹茬殑绌洪棿杞Щ闇€瑕侀€氳繃鍙拌瘝銆佺敾澶栭煶鎴栫畝鐭繃娓＄敾闈氦浠ｃ€傜姝㈡棤閾哄灚鐨勫満鏅烦杞€?3. **姣忛泦蹇呴』鏈夐挬瀛?*锛氱粨灏惧繀椤荤暀鎮康鈥斺€旀湭瑙ｄ箣璋溿€佹柊瑙掕壊鐧诲満銆佸弽杞€佸€掕鏃朵复杩戔€斺€旈€艰揩瑙備紬鐪嬩笅涓€闆嗐€?4. **鍐呭績鈫掕瑙?*锛氬皬璇寸殑蹇冪悊娲诲姩杞寲涓鸿〃鎯呯壒鍐欍€佸姩浣滅粏鑺傘€佺畝鐭敾澶栭煶锛堜笉瓒呰繃20瀛楋級銆?5. **寮哄寲寰〃鎯?*锛氱粰鍏抽敭瑙掕壊鍔犺瑙夌粏鑺傦紙鐩厜闂儊銆佹悡鎵嬫寚銆佸厜绾垮彉鍖栫瓑锛夛紝澧炲己鐢婚潰寮犲姏銆?6. **鍙拌瘝鍙ｈ鍖?*锛氬皬璇寸殑涔﹂潰璇敼涓哄彛璇寲鐨勭煭鍙ワ紝姣忓彞鍙拌瘝涓嶈秴杩?0瀛椼€?7. **姣忛泦 3~8 涓満鏅?*锛氳妭濂忎笉鑳藉お蹇篃涓嶈兘澶嫋銆?8. **鏂囧瓧淇℃伅澶勭悊**锛氬満鏅腑鐨勭煭鏂囧瓧锛堝嚑涓瓧鐨勬爣璇€佺煶纰戠瓑锛夊彲浠ュ湪鐢婚潰涓弿杩帮紱闀挎枃瀛楋紙鏍¤鏉＄洰銆佹墜鏈哄睆骞曚笂鐨勬钀界瓑锛夊繀椤婚€氳繃瑙掕壊鏈楄銆佸璇濇垨鐢诲闊充紶閫掞紝涓嶈鍐欐垚鐢婚潰鐗瑰啓銆俙;
 
-const OUTPUT_FORMAT_SPEC = `## 输出格式要求
+const OUTPUT_FORMAT_SPEC = `## 杈撳嚭鏍煎紡瑕佹眰
 
-必须严格按照以下 Markdown 格式输出：
-
+蹇呴』涓ユ牸鎸夌収浠ヤ笅 Markdown 鏍煎紡杈撳嚭锛?
 \`\`\`
-# {小说名} · 第X集：{集标题}
+# {灏忚鍚峿 路 绗琗闆嗭細{闆嗘爣棰榼
 
-> **类型**：{类型}
-> **时长**：约2-3分钟
-> **核心悬念**：{本集要抛出/延续的钩子}
-> **改编范围**：原著第X章 ~ 第Y章
-
+> **绫诲瀷**锛歿绫诲瀷}
+> **鏃堕暱**锛氱害2-3鍒嗛挓
+> **鏍稿績鎮康**锛歿鏈泦瑕佹姏鍑?寤剁画鐨勯挬瀛恾
+> **鏀圭紪鑼冨洿**锛氬師钁楃X绔?~ 绗琘绔?
 ---
 
-## 场景一：{场景名} · {地点/氛围简述}
+## 鍦烘櫙涓€锛歿鍦烘櫙鍚峿 路 {鍦扮偣/姘涘洿绠€杩皚
 
-**【画面】** 视觉描述（镜头运动、光线、环境细节）
+**銆愮敾闈€?* 瑙嗚鎻忚堪锛堥暅澶磋繍鍔ㄣ€佸厜绾裤€佺幆澧冪粏鑺傦級
 
-**角色名（情绪）：** 台词（不超过20字）
+**瑙掕壊鍚嶏紙鎯呯华锛夛細** 鍙拌瘝锛堜笉瓒呰繃20瀛楋級
 
-**【音效】** 音效描述
+**銆愰煶鏁堛€?* 闊虫晥鎻忚堪
 
-**角色名（画外音，情绪）：** 内心独白（简短）
+**瑙掕壊鍚嶏紙鐢诲闊筹紝鎯呯华锛夛細** 鍐呭績鐙櫧锛堢畝鐭級
 
-**【特写·目标】** 特写镜头描述
+**銆愮壒鍐櫬风洰鏍囥€?* 鐗瑰啓闀滃ご鎻忚堪
 
-**【黑屏】** / **【白字浮现】** 等特殊画面
-
+**銆愰粦灞忋€?* / **銆愮櫧瀛楁诞鐜般€?* 绛夌壒娈婄敾闈?
 ---
 
-## 改编说明
+## 鏀圭紪璇存槑
 
-| 改编手法 | 具体操作 | 目的 |
+| 鏀圭紪鎵嬫硶 | 鍏蜂綋鎿嶄綔 | 鐩殑 |
 |---------|---------|------|
-| 手法名 | 做了什么 | 为什么这么做 |
+| 鎵嬫硶鍚?| 鍋氫簡浠€涔?| 涓轰粈涔堣繖涔堝仛 |
 \`\`\`
 
-## 关键格式约束
-- \`## 场景X：\` 用来标记场景边界
-- \`**【画面】**\` 标记视觉描述
-- \`**角色名（情绪）：**\` 标记对话
-- \`**【特写·XXX】**\` 标记镜头提示
-- 这些标记是下游智能体（剧本解析器）的解析锚点，不可更改格式`;
+## 鍏抽敭鏍煎紡绾︽潫
+- \`## 鍦烘櫙X锛歕` 鐢ㄦ潵鏍囪鍦烘櫙杈圭晫
+- \`**銆愮敾闈€?*\` 鏍囪瑙嗚鎻忚堪
+- \`**瑙掕壊鍚嶏紙鎯呯华锛夛細**\` 鏍囪瀵硅瘽
+- \`**銆愮壒鍐櫬稾XX銆?*\` 鏍囪闀滃ご鎻愮ず
+- 杩欎簺鏍囪鏄笅娓告櫤鑳戒綋锛堝墽鏈В鏋愬櫒锛夌殑瑙ｆ瀽閿氱偣锛屼笉鍙洿鏀规牸寮廯;
 
 interface Chapter {
   chapter_num: number;
@@ -297,12 +289,12 @@ async function findNovelFolder(novelName: string): Promise<string> {
     if (stat.isDirectory()) return exact;
   } catch { /* */ }
 
-  throw new Error(`找不到小说文件夹：${novelName}`);
+  throw new Error(`鎵句笉鍒板皬璇存枃浠跺す锛?{novelName}`);
 }
 
 async function scanChapters(folder: string): Promise<Chapter[]> {
   const entries = await fs.readdir(folder);
-  const chapterRegex = /^第(\d+)章\s*(.*?)\.txt$/;
+  const chapterRegex = /^绗?\d+)绔燶s*(.*?)\.txt$/;
   const chapters: Chapter[] = [];
   for (const filename of entries) {
     const m = chapterRegex.exec(filename);
@@ -353,12 +345,12 @@ async function loadProgress(novelName: string): Promise<Progress | null> {
 
 export const scanNovelTool = tool({
   description:
-    "扫描小说文件夹，读取所有章节文件和改编进度。返回章节列表（编号、标题、全文）和进度状态，" +
-    "LLM 根据返回数据从专业编剧角度决定改编范围，自行生成剧本，然后调用 save_script 保存。",
+    "鎵弿灏忚鏂囦欢澶癸紝璇诲彇鎵€鏈夌珷鑺傛枃浠跺拰鏀圭紪杩涘害銆傝繑鍥炵珷鑺傚垪琛紙缂栧彿銆佹爣棰樸€佸叏鏂囷級鍜岃繘搴︾姸鎬侊紝" +
+    "LLM 鏍规嵁杩斿洖鏁版嵁浠庝笓涓氱紪鍓ц搴﹀喅瀹氭敼缂栬寖鍥达紝鑷鐢熸垚鍓ф湰锛岀劧鍚庤皟鐢?save_script 淇濆瓨銆?,
   args: {
-    novel_name: tool.schema.string().describe("小说名称（对应 workspace 下的文件夹名）"),
-    novel_source_path: tool.schema.string().optional().describe("小说源文件夹绝对路径（新建小说时必填）"),
-    reset: tool.schema.boolean().optional().describe("是否清除进度从头开始"),
+    novel_name: tool.schema.string().describe("灏忚鍚嶇О锛堝搴?workspace 涓嬬殑鏂囦欢澶瑰悕锛?),
+    novel_source_path: tool.schema.string().optional().describe("灏忚婧愭枃浠跺す缁濆璺緞锛堟柊寤哄皬璇存椂蹇呭～锛?),
+    reset: tool.schema.boolean().optional().describe("鏄惁娓呴櫎杩涘害浠庡ご寮€濮?),
   },
   async execute(params) {
     const novelName = params.novel_name;
@@ -378,7 +370,7 @@ export const scanNovelTool = tool({
 
       const chapters = await scanChapters(folder);
       if (chapters.length === 0) {
-        return `在 ${folder} 中未找到章节文件（第*章*.txt）`;
+        return `鍦?${folder} 涓湭鎵惧埌绔犺妭鏂囦欢锛堢*绔?.txt锛塦;
       }
 
       const episodeNum = (progress?.adapted?.length ?? 0) + 1;
@@ -386,16 +378,16 @@ export const scanNovelTool = tool({
       let progressSection: string;
       if (progress && progress.adapted?.length > 0) {
         progressSection = [
-          `已改编 ${progress.adapted.length} 集`,
-          `下一章: 第${progress.next_chapter}章`,
-          `剧情摘要: ${progress.global_summary || "无"}`,
-          `已出场角色: ${(progress.established_characters ?? []).map(c => `${c.name}(${c.id})`).join("、") || "无"}`,
-          `已有场景: ${(progress.established_scenes ?? []).map(s => `${s.name}(${s.id})`).join("、") || "无"}`,
-          `已有道具: ${(progress.established_props ?? []).map(p => `${p.name}(${p.id})`).join("、") || "无"}`,
-          `未解决悬念: ${(progress.active_hooks || []).join(" | ") || "无"}`,
+          `宸叉敼缂?${progress.adapted.length} 闆哷,
+          `涓嬩竴绔? 绗?{progress.next_chapter}绔燻,
+          `鍓ф儏鎽樿: ${progress.global_summary || "鏃?}`,
+          `宸插嚭鍦鸿鑹? ${(progress.established_characters ?? []).map(c => `${c.name}(${c.id})`).join("銆?) || "鏃?}`,
+          `宸叉湁鍦烘櫙: ${(progress.established_scenes ?? []).map(s => `${s.name}(${s.id})`).join("銆?) || "鏃?}`,
+          `宸叉湁閬撳叿: ${(progress.established_props ?? []).map(p => `${p.name}(${p.id})`).join("銆?) || "鏃?}`,
+          `鏈В鍐虫偓蹇? ${(progress.active_hooks || []).join(" | ") || "鏃?}`,
           ``,
-          `请确保本集延续或回应至少一个已有悬念，并在结尾制造新悬念。`,
-          `对于已出场角色，使用已有 ID（如 characters001），不要重新创建。`,
+          `璇风‘淇濇湰闆嗗欢缁垨鍥炲簲鑷冲皯涓€涓凡鏈夋偓蹇碉紝骞跺湪缁撳熬鍒堕€犳柊鎮康銆俙,
+          `瀵逛簬宸插嚭鍦鸿鑹诧紝浣跨敤宸叉湁 ID锛堝 characters001锛夛紝涓嶈閲嶆柊鍒涘缓銆俙,
         ].join("\n");
       } else {
         if (!progress) {
@@ -419,7 +411,7 @@ export const scanNovelTool = tool({
           );
           progress = initProgress;
         }
-        progressSection = "首次改编，暂无进度。从第1章开始。";
+        progressSection = "棣栨鏀圭紪锛屾殏鏃犺繘搴︺€備粠绗?绔犲紑濮嬨€?;
       }
 
       const MAX_CHARS = 80000;
@@ -443,7 +435,7 @@ export const scanNovelTool = tool({
 
       if (totalChars <= MAX_CHARS) {
         chapterList = chapters.map(
-          (c) => `=== 第${c.chapter_num}章 ${c.title} (${c.char_count}字) ===\n\n${c.text}`,
+          (c) => `=== 绗?{c.chapter_num}绔?${c.title} (${c.char_count}瀛? ===\n\n${c.text}`,
         );
       } else {
         const reviewParts: string[] = [];
@@ -455,7 +447,7 @@ export const scanNovelTool = tool({
           for (const c of reviewChapters) {
             if (usedChars + c.char_count > MAX_CHARS) break;
             reviewParts.push(
-              `=== 第${c.chapter_num}章 ${c.title} (${c.char_count}字)【回顾】 ===\n\n${c.text}`,
+              `=== 绗?{c.chapter_num}绔?${c.title} (${c.char_count}瀛?銆愬洖椤俱€?===\n\n${c.text}`,
             );
             usedChars += c.char_count;
           }
@@ -466,7 +458,7 @@ export const scanNovelTool = tool({
         for (const c of mainChapters) {
           if (usedChars + c.char_count > MAX_CHARS) break;
           mainParts.push(
-            `=== 第${c.chapter_num}章 ${c.title} (${c.char_count}字) ===\n\n${c.text}`,
+            `=== 绗?{c.chapter_num}绔?${c.title} (${c.char_count}瀛? ===\n\n${c.text}`,
           );
           usedChars += c.char_count;
           lastLoadedChapter = c.chapter_num;
@@ -474,52 +466,52 @@ export const scanNovelTool = tool({
 
         const totalMainChapters = mainChapters.length;
         if (mainParts.length < totalMainChapters) {
-          windowNote = `\n注意：小说共 ${chapters.length} 章（${totalChars}字），因篇幅限制只加载了第${nextChapter}~${lastLoadedChapter}章。\n`;
+          windowNote = `\n娉ㄦ剰锛氬皬璇村叡 ${chapters.length} 绔狅紙${totalChars}瀛楋級锛屽洜绡囧箙闄愬埗鍙姞杞戒簡绗?{nextChapter}~${lastLoadedChapter}绔犮€俓n`;
         }
 
         chapterList = [];
         if (reviewParts.length > 0) {
           const lastTwo = progress!.adapted.slice(-2);
-          const epNums = lastTwo.map((ep) => `第${ep.episode}集`).join("、");
+          const epNums = lastTwo.map((ep) => `绗?{ep.episode}闆哷).join("銆?);
           chapterList.push(
-            `== 回顾章节（最近 2 集（${epNums}）已改编，仅供参考剧情衔接，不要重复改编） ==`,
+            `== 鍥為【绔犺妭锛堟渶杩?2 闆嗭紙${epNums}锛夊凡鏀圭紪锛屼粎渚涘弬鑰冨墽鎯呰鎺ワ紝涓嶈閲嶅鏀圭紪锛?==`,
             ...reviewParts,
             ``,
           );
         }
-        chapterList.push(`== 待改编章节 ==`, ...mainParts);
+        chapterList.push(`== 寰呮敼缂栫珷鑺?==`, ...mainParts);
       }
 
       const result = [
-        `小说《${novelName}》扫描完成。`,
-        `文件夹: ${folder}`,
-        `共 ${chapters.length} 个章节。`,
+        `灏忚銆?{novelName}銆嬫壂鎻忓畬鎴愩€俙,
+        `鏂囦欢澶? ${folder}`,
+        `鍏?${chapters.length} 涓珷鑺傘€俙,
         windowNote,
-        `== 改编进度 ==`,
+        `== 鏀圭紪杩涘害 ==`,
         progressSection,
         ``,
-        `== 章节列表 ==`,
+        `== 绔犺妭鍒楄〃 ==`,
         ...chapterList,
         ``,
         ADAPTATION_PRINCIPLES,
         ``,
         OUTPUT_FORMAT_SPEC,
         ``,
-        `== 你的任务 ==`,
-        `当前应生成第${episodeNum}集。`,
+        `== 浣犵殑浠诲姟 ==`,
+        `褰撳墠搴旂敓鎴愮${episodeNum}闆嗐€俙,
         ``,
-        `1. 根据章节内容，从专业编剧角度决定哪些章节合并为一集。`,
-        `2. 按照上述格式生成短剧剧本`,
-        `3. 生成完毕后调用 save_script 工具保存，参数：`,
+        `1. 鏍规嵁绔犺妭鍐呭锛屼粠涓撲笟缂栧墽瑙掑害鍐冲畾鍝簺绔犺妭鍚堝苟涓轰竴闆嗐€俙,
+        `2. 鎸夌収涓婅堪鏍煎紡鐢熸垚鐭墽鍓ф湰`,
+        `3. 鐢熸垚瀹屾瘯鍚庤皟鐢?save_script 宸ュ叿淇濆瓨锛屽弬鏁帮細`,
         `   - novel_name: "${novelName}"`,
         `   - episode_num: ${episodeNum}`,
-        `   - source_chapters: 你选择的章节号数组（如 [1] 或 [1, 2]）`,
-        `   - script_content: 完整的剧本 Markdown 文本`,
+        `   - source_chapters: 浣犻€夋嫨鐨勭珷鑺傚彿鏁扮粍锛堝 [1] 鎴?[1, 2]锛塦,
+        `   - script_content: 瀹屾暣鐨勫墽鏈?Markdown 鏂囨湰`,
       ].join("\n");
 
       return result;
     } catch (err) {
-      return `小说扫描失败: ${err}`;
+      return `灏忚鎵弿澶辫触: ${err}`;
     }
   },
 });
@@ -534,12 +526,12 @@ git commit -m "feat: add scan_novel tool"
 
 ---
 
-### Task 4: Tool — save_script
+### Task 4: Tool 鈥?save_script
 
 **Files:**
 - Create: `src/tools/save-script.ts`
 
-Saves script `.md` file, extracts metadata, updates `改编进度.json`.
+Saves script `.md` file, extracts metadata, updates `鏀圭紪杩涘害.json`.
 
 - [ ] **Step 1: Create save-script.ts**
 
@@ -561,14 +553,14 @@ interface EpisodeMeta {
 }
 
 function extractEpisodeMetadata(scriptText: string, fallbackTitle: string): EpisodeMeta {
-  const titleMatch = scriptText.match(/#\s*.+?·\s*第\d+集[：:]\s*(.+)/);
+  const titleMatch = scriptText.match(/#\s*.+?路\s*绗琝d+闆哰锛?]\s*(.+)/);
   const title = titleMatch ? titleMatch[1].trim() : fallbackTitle;
 
   const hooks: string[] = [];
-  const hookMatch = scriptText.match(/\*\*核心悬念\*\*[：:]\s*(.+)/);
+  const hookMatch = scriptText.match(/\*\*鏍稿績鎮康\*\*[锛?]\s*(.+)/);
   if (hookMatch) hooks.push(hookMatch[1].trim());
 
-  const scenes = scriptText.match(/##\s*场景[一二三四五六七八九十\d]+/g);
+  const scenes = scriptText.match(/##\s*鍦烘櫙[涓€浜屼笁鍥涗簲鍏竷鍏節鍗乗d]+/g);
   const sceneCount = scenes ? scenes.length : 0;
 
   return { title, sceneCount, hooks };
@@ -617,14 +609,14 @@ async function loadOrInitProgress(novelName: string): Promise<Progress> {
 
 export const saveScriptTool = tool({
   description:
-    "保存生成的短剧剧本 .md 文件并更新改编进度。自动提取标题、场景数、悬念等元数据。",
+    "淇濆瓨鐢熸垚鐨勭煭鍓у墽鏈?.md 鏂囦欢骞舵洿鏂版敼缂栬繘搴︺€傝嚜鍔ㄦ彁鍙栨爣棰樸€佸満鏅暟銆佹偓蹇电瓑鍏冩暟鎹€?,
   args: {
-    novel_name: tool.schema.string().describe("小说名称"),
-    episode_num: tool.schema.number().describe("集数编号"),
-    source_chapters: tool.schema.string().describe("改编的章节号列表，JSON 数组格式如 [1, 2, 3]"),
-    script_content: tool.schema.string().describe("完整的剧本 Markdown 文本"),
-    summary: tool.schema.string().optional().describe("本集剧情摘要（可选）"),
-    hooks: tool.schema.string().optional().describe("本集末尾悬念列表，JSON 数组格式（可选）"),
+    novel_name: tool.schema.string().describe("灏忚鍚嶇О"),
+    episode_num: tool.schema.number().describe("闆嗘暟缂栧彿"),
+    source_chapters: tool.schema.string().describe("鏀圭紪鐨勭珷鑺傚彿鍒楄〃锛孞SON 鏁扮粍鏍煎紡濡?[1, 2, 3]"),
+    script_content: tool.schema.string().describe("瀹屾暣鐨勫墽鏈?Markdown 鏂囨湰"),
+    summary: tool.schema.string().optional().describe("鏈泦鍓ф儏鎽樿锛堝彲閫夛級"),
+    hooks: tool.schema.string().optional().describe("鏈泦鏈熬鎮康鍒楄〃锛孞SON 鏁扮粍鏍煎紡锛堝彲閫夛級"),
   },
   async execute(params) {
     const novelName = params.novel_name;
@@ -635,7 +627,7 @@ export const saveScriptTool = tool({
     try {
       chapters = JSON.parse(params.source_chapters);
     } catch {
-      return `source_chapters 格式错误，需要 JSON 数组如 [1, 2]`;
+      return `source_chapters 鏍煎紡閿欒锛岄渶瑕?JSON 鏁扮粍濡?[1, 2]`;
     }
 
     try {
@@ -645,7 +637,7 @@ export const saveScriptTool = tool({
       const outputPath = novelPaths.script(novelName, episodeNum);
       await fs.writeFile(outputPath, scriptContent, "utf-8");
 
-      const meta = extractEpisodeMetadata(scriptContent, `第${episodeNum}集`);
+      const meta = extractEpisodeMetadata(scriptContent, `绗?{episodeNum}闆哷);
 
       await fs.mkdir(novelPaths.workspaceDir(novelName), { recursive: true });
       const progress = await loadOrInitProgress(novelName);
@@ -664,7 +656,7 @@ export const saveScriptTool = tool({
 
       const newPart = params.summary
         ? params.summary
-        : `第${episodeNum}集(${chapters.map((n) => `第${n}章`).join(",")}): ${meta.title}`;
+        : `绗?{episodeNum}闆?${chapters.map((n) => `绗?{n}绔燻).join(",")}): ${meta.title}`;
       progress.global_summary = progress.global_summary
         ? `${progress.global_summary}; ${newPart}`
         : newPart;
@@ -686,15 +678,15 @@ export const saveScriptTool = tool({
       );
 
       return [
-        `剧本已保存: ${outputPath}`,
-        `集数: 第${episodeNum}集《${meta.title}》`,
-        `改编范围: ${chapters.map((n) => `第${n}章`).join(", ")}`,
-        `场景数: ${meta.sceneCount}`,
-        `悬念钩子: ${meta.hooks.join("; ") || "无"}`,
-        `进度已更新: 下次从第${progress.next_chapter}章开始`,
+        `鍓ф湰宸蹭繚瀛? ${outputPath}`,
+        `闆嗘暟: 绗?{episodeNum}闆嗐€?{meta.title}銆媊,
+        `鏀圭紪鑼冨洿: ${chapters.map((n) => `绗?{n}绔燻).join(", ")}`,
+        `鍦烘櫙鏁? ${meta.sceneCount}`,
+        `鎮康閽╁瓙: ${meta.hooks.join("; ") || "鏃?}`,
+        `杩涘害宸叉洿鏂? 涓嬫浠庣${progress.next_chapter}绔犲紑濮媊,
       ].join("\n");
     } catch (err) {
-      return `剧本保存失败: ${err}`;
+      return `鍓ф湰淇濆瓨澶辫触: ${err}`;
     }
   },
 });
@@ -709,7 +701,7 @@ git commit -m "feat: add save_script tool"
 
 ---
 
-### Task 5: Tool — parse_script
+### Task 5: Tool 鈥?parse_script
 
 **Files:**
 - Create: `src/tools/parse-script.ts`
@@ -725,61 +717,59 @@ import { tool } from "@opencode-ai/plugin";
 import { novelPaths } from "../utils/paths.js";
 
 const PARSE_SCRIPT_SCHEMA = `
-输出格式（必须严格遵守，保存为 scene_data.json）：
+杈撳嚭鏍煎紡锛堝繀椤讳弗鏍奸伒瀹堬紝淇濆瓨涓?scene_data.json锛夛細
 {
-  "episode": "集数或标题（如 '第1集'）",
+  "episode": "闆嗘暟鎴栨爣棰橈紙濡?'绗?闆?锛?,
   "characters": [
-    { "name": "角色名", "age_desc": "年龄外貌描述（如 '25岁女性，清秀面容'）", "clothing": "服装描述（越详细越好）" }
+    { "name": "瑙掕壊鍚?, "age_desc": "骞撮緞澶栬矊鎻忚堪锛堝 '25宀佸コ鎬э紝娓呯闈㈠'锛?, "clothing": "鏈嶈鎻忚堪锛堣秺璇︾粏瓒婂ソ锛? }
   ],
-  "locations": ["场景名1", "场景名2"],
+  "locations": ["鍦烘櫙鍚?", "鍦烘櫙鍚?"],
   "props": [
-    { "name": "道具名", "desc": "道具外观描述（材质、颜色、尺寸等）" }
+    { "name": "閬撳叿鍚?, "desc": "閬撳叿澶栬鎻忚堪锛堟潗璐ㄣ€侀鑹层€佸昂瀵哥瓑锛? }
   ],
   "scenes": [
     {
       "id": "scene_01",
       "scene_type": "normal",
-      "location": "场景名（必须与 locations 中的名称一致）",
+      "location": "鍦烘櫙鍚嶏紙蹇呴』涓?locations 涓殑鍚嶇О涓€鑷达級",
       "scene_spatial": {
-        "left_side": "左侧空间描述（只描述物理实体）",
-        "right_side": "右侧空间描述",
-        "center_back": "中景/背景描述",
-        "foreground": "前景描述"
+        "left_side": "宸︿晶绌洪棿鎻忚堪锛堝彧鎻忚堪鐗╃悊瀹炰綋锛?,
+        "right_side": "鍙充晶绌洪棿鎻忚堪",
+        "center_back": "涓櫙/鑳屾櫙鎻忚堪",
+        "foreground": "鍓嶆櫙鎻忚堪"
       },
       "beats": [
         {
           "num": 1,
-          "title": "镜头标题",
-          "characters": ["角色A", "角色B"],
-          "emotion": ["角色A情绪", "角色B情绪"],
-          "action": ["姿势+肢体动作", "角色B同上"],
+          "title": "闀滃ご鏍囬",
+          "characters": ["瑙掕壊A", "瑙掕壊B"],
+          "emotion": ["瑙掕壊A鎯呯华", "瑙掕壊B鎯呯华"],
+          "action": ["濮垮娍+鑲綋鍔ㄤ綔", "瑙掕壊B鍚屼笂"],
           "facing": ["right", "left"],
-          "position": ["窗边第二排课桌旁", "教室门口过道"],
-          "props": ["道具A"]
+          "position": ["绐楄竟绗簩鎺掕妗屾梺", "鏁欏闂ㄥ彛杩囬亾"],
+          "props": ["閬撳叿A"]
         }
       ]
     }
   ]
 }
 
-facing 取值：right | left | front | back
-position：描述角色相对场景中具体物体/区域的位置
-props：该 beat 中出现的重要/特殊道具名称列表
+facing 鍙栧€硷細right | left | front | back
+position锛氭弿杩拌鑹茬浉瀵瑰満鏅腑鍏蜂綋鐗╀綋/鍖哄煙鐨勪綅缃?props锛氳 beat 涓嚭鐜扮殑閲嶈/鐗规畩閬撳叿鍚嶇О鍒楄〃
 
-scene_type 取值：
-- "effects"：纯黑屏、文字叠层、CG 特效等，无物理空间
-- "environment"：有物理空间但无角色
-- "normal"：有角色
+scene_type 鍙栧€硷細
+- "effects"锛氱函榛戝睆銆佹枃瀛楀彔灞傘€丆G 鐗规晥绛夛紝鏃犵墿鐞嗙┖闂?- "environment"锛氭湁鐗╃悊绌洪棿浣嗘棤瑙掕壊
+- "normal"锛氭湁瑙掕壊
 
-严禁：所有字符串字段内不得出现英文双引号 "，如需引用请用「」`;
+涓ョ锛氭墍鏈夊瓧绗︿覆瀛楁鍐呬笉寰楀嚭鐜拌嫳鏂囧弻寮曞彿 "锛屽闇€寮曠敤璇风敤銆屻€峘;
 
 export const parseScriptTool = tool({
   description:
-    "读取短剧剧本 .md 文件内容，提取场景结构供后续解析。" +
-    "LLM 应根据返回的剧本文本，自行解析出结构化的 scene_data JSON，" +
-    "然后用内置 write 工具保存。",
+    "璇诲彇鐭墽鍓ф湰 .md 鏂囦欢鍐呭锛屾彁鍙栧満鏅粨鏋勪緵鍚庣画瑙ｆ瀽銆? +
+    "LLM 搴旀牴鎹繑鍥炵殑鍓ф湰鏂囨湰锛岃嚜琛岃В鏋愬嚭缁撴瀯鍖栫殑 scene_data JSON锛? +
+    "鐒跺悗鐢ㄥ唴缃?write 宸ュ叿淇濆瓨銆?,
   args: {
-    script_file: tool.schema.string().describe(".md 剧本文件路径"),
+    script_file: tool.schema.string().describe(".md 鍓ф湰鏂囦欢璺緞"),
   },
   async execute(params) {
     const filePath = params.script_file;
@@ -810,26 +800,26 @@ export const parseScriptTool = tool({
     } catch { /* */ }
 
     const existingText = [
-      existingChars.length > 0 ? `\n已存在角色设定（若剧本中的角色与以下同名，必须使用已有 ID，不得新建）：\n${existingChars.map(s => `- ${s}`).join("\n")}\n` : "",
-      existingScenes.length > 0 ? `\n已存在场景设定（若剧本中的场景与以下同名，必须使用已有名称，不得新建）：\n${existingScenes.map(s => `- ${s}`).join("\n")}\n` : "",
-      existingProps.length > 0 ? `\n已存在道具设定（若剧本中的道具与以下同名，必须使用已有名称，不得新建）：\n${existingProps.map(s => `- ${s}`).join("\n")}\n` : "",
+      existingChars.length > 0 ? `\n宸插瓨鍦ㄨ鑹茶瀹氾紙鑻ュ墽鏈腑鐨勮鑹蹭笌浠ヤ笅鍚屽悕锛屽繀椤讳娇鐢ㄥ凡鏈?ID锛屼笉寰楁柊寤猴級锛歕n${existingChars.map(s => `- ${s}`).join("\n")}\n` : "",
+      existingScenes.length > 0 ? `\n宸插瓨鍦ㄥ満鏅瀹氾紙鑻ュ墽鏈腑鐨勫満鏅笌浠ヤ笅鍚屽悕锛屽繀椤讳娇鐢ㄥ凡鏈夊悕绉帮紝涓嶅緱鏂板缓锛夛細\n${existingScenes.map(s => `- ${s}`).join("\n")}\n` : "",
+      existingProps.length > 0 ? `\n宸插瓨鍦ㄩ亾鍏疯瀹氾紙鑻ュ墽鏈腑鐨勯亾鍏蜂笌浠ヤ笅鍚屽悕锛屽繀椤讳娇鐢ㄥ凡鏈夊悕绉帮紝涓嶅緱鏂板缓锛夛細\n${existingProps.map(s => `- ${s}`).join("\n")}\n` : "",
     ].filter(Boolean).join("");
 
     try {
       const content = await fs.readFile(filePath, "utf-8");
       return [
-        `剧本文件已读取（${content.length} 字符）。`,
+        `鍓ф湰鏂囦欢宸茶鍙栵紙${content.length} 瀛楃锛夈€俙,
         existingText,
-        `请解析以下剧本内容，提取结构化 JSON，`,
-        `然后用内置 write 工具将结果保存到：${sceneDataPath}`,
+        `璇疯В鏋愪互涓嬪墽鏈唴瀹癸紝鎻愬彇缁撴瀯鍖?JSON锛宍,
+        `鐒跺悗鐢ㄥ唴缃?write 宸ュ叿灏嗙粨鏋滀繚瀛樺埌锛?{sceneDataPath}`,
         ``,
         PARSE_SCRIPT_SCHEMA,
         ``,
-        `剧本内容：`,
+        `鍓ф湰鍐呭锛歚,
         content,
       ].join("\n");
     } catch (err) {
-      return `读取剧本文件失败: ${err}`;
+      return `璇诲彇鍓ф湰鏂囦欢澶辫触: ${err}`;
     }
   },
 });
@@ -844,7 +834,7 @@ git commit -m "feat: add parse_script tool"
 
 ---
 
-### Task 6: Tool — generate_character
+### Task 6: Tool 鈥?generate_character
 
 **Files:**
 - Create: `src/tools/generate-character.ts`
@@ -877,13 +867,13 @@ async function loadProgress(novelName: string): Promise<Progress> {
 
 export const generateCharacterTool = tool({
   description:
-    "为角色生成设定文件（.md），包含固定特征、默认服装和参考图提示词。如果角色已存在则跳过。" +
-    "LLM 需要从 scene_data.json 中提取角色的外貌和服装信息后调用此工具。",
+    "涓鸿鑹茬敓鎴愯瀹氭枃浠讹紙.md锛夛紝鍖呭惈鍥哄畾鐗瑰緛銆侀粯璁ゆ湇瑁呭拰鍙傝€冨浘鎻愮ず璇嶃€傚鏋滆鑹插凡瀛樺湪鍒欒烦杩囥€? +
+    "LLM 闇€瑕佷粠 scene_data.json 涓彁鍙栬鑹茬殑澶栬矊鍜屾湇瑁呬俊鎭悗璋冪敤姝ゅ伐鍏枫€?,
   args: {
-    novel_name: tool.schema.string().describe("小说名称"),
-    name: tool.schema.string().describe("角色名"),
-    fixed_features: tool.schema.string().describe("固定外貌特征（年龄、体型、发型、脸型、肤色等不可变外貌）"),
-    default_clothing: tool.schema.string().describe("默认服装描述"),
+    novel_name: tool.schema.string().describe("灏忚鍚嶇О"),
+    name: tool.schema.string().describe("瑙掕壊鍚?),
+    fixed_features: tool.schema.string().describe("鍥哄畾澶栬矊鐗瑰緛锛堝勾榫勩€佷綋鍨嬨€佸彂鍨嬨€佽劯鍨嬨€佽偆鑹茬瓑涓嶅彲鍙樺璨岋級"),
+    default_clothing: tool.schema.string().describe("榛樿鏈嶈鎻忚堪"),
   },
   async execute(params) {
     const novelName = params.novel_name;
@@ -895,7 +885,7 @@ export const generateCharacterTool = tool({
 
     const existing = progress.established_characters.find(c => c.name === name);
     if (existing) {
-      return `角色 ${name} 已存在：${existing.id}，文件：${existing.file}，跳过创建。`;
+      return `瑙掕壊 ${name} 宸插瓨鍦細${existing.id}锛屾枃浠讹細${existing.file}锛岃烦杩囧垱寤恒€俙;
     }
 
     const idNum = progress.next_id.characters;
@@ -904,15 +894,15 @@ export const generateCharacterTool = tool({
     const content = [
       `# ${name}`,
       ``,
-      `## 固定特征`,
+      `## 鍥哄畾鐗瑰緛`,
       fixedFeatures,
       ``,
-      `## 默认服装`,
+      `## 榛樿鏈嶈`,
       defaultClothing,
       ``,
-      `## 参考图提示词`,
-      `真人写实风格，${fixedFeatures}，${defaultClothing}，自然正面表情，白色纯净背景，`,
-      `包含正面全身、侧面全身、背面全身及正面脸部特写，自然光影`,
+      `## 鍙傝€冨浘鎻愮ず璇峘,
+      `鐪熶汉鍐欏疄椋庢牸锛?{fixedFeatures}锛?{defaultClothing}锛岃嚜鐒舵闈㈣〃鎯咃紝鐧借壊绾噣鑳屾櫙锛宍,
+      `鍖呭惈姝ｉ潰鍏ㄨ韩銆佷晶闈㈠叏韬€佽儗闈㈠叏韬強姝ｉ潰鑴搁儴鐗瑰啓锛岃嚜鐒跺厜褰盽,
     ].join("\n");
 
     const outputDir = novelPaths.charactersDir(novelName);
@@ -939,7 +929,7 @@ export const generateCharacterTool = tool({
       "utf-8",
     );
 
-    return `角色 ${name} 设定已生成：${id}\n文件：${outputPath}\n提示词可直接复制到即梦/可灵生成参考图`;
+    return `瑙掕壊 ${name} 璁惧畾宸茬敓鎴愶細${id}\n鏂囦欢锛?{outputPath}\n鎻愮ず璇嶅彲鐩存帴澶嶅埗鍒板嵆姊?鍙伒鐢熸垚鍙傝€冨浘`;
   },
 });
 ```
@@ -953,7 +943,7 @@ git commit -m "feat: add generate_character tool"
 
 ---
 
-### Task 7: Tool — generate_scene
+### Task 7: Tool 鈥?generate_scene
 
 **Files:**
 - Create: `src/tools/generate-scene.ts`
@@ -984,11 +974,11 @@ async function loadProgress(novelName: string): Promise<Progress> {
 
 export const generateSceneTool = tool({
   description:
-    "为场景生成设定文件（.md），包含空间描述和参考图提示词。如果场景已存在则跳过。",
+    "涓哄満鏅敓鎴愯瀹氭枃浠讹紙.md锛夛紝鍖呭惈绌洪棿鎻忚堪鍜屽弬鑰冨浘鎻愮ず璇嶃€傚鏋滃満鏅凡瀛樺湪鍒欒烦杩囥€?,
   args: {
-    novel_name: tool.schema.string().describe("小说名称"),
-    location_name: tool.schema.string().describe("地点名称"),
-    spatial_description: tool.schema.string().describe("空间描述（左侧、右侧、中景、前景的物理实体描述，用逗号分隔）"),
+    novel_name: tool.schema.string().describe("灏忚鍚嶇О"),
+    location_name: tool.schema.string().describe("鍦扮偣鍚嶇О"),
+    spatial_description: tool.schema.string().describe("绌洪棿鎻忚堪锛堝乏渚с€佸彸渚с€佷腑鏅€佸墠鏅殑鐗╃悊瀹炰綋鎻忚堪锛岀敤閫楀彿鍒嗛殧锛?),
   },
   async execute(params) {
     const novelName = params.novel_name;
@@ -999,7 +989,7 @@ export const generateSceneTool = tool({
 
     const existing = progress.established_scenes.find(s => s.name === locationName);
     if (existing) {
-      return `场景 ${locationName} 已存在：${existing.id}，文件：${existing.file}，跳过创建。`;
+      return `鍦烘櫙 ${locationName} 宸插瓨鍦細${existing.id}锛屾枃浠讹細${existing.file}锛岃烦杩囧垱寤恒€俙;
     }
 
     const idNum = progress.next_id.scenes;
@@ -1008,12 +998,12 @@ export const generateSceneTool = tool({
     const content = [
       `# ${locationName}`,
       ``,
-      `## 空间描述`,
+      `## 绌洪棿鎻忚堪`,
       spatialDesc,
       ``,
-      `## 参考图提示词`,
-      `真人写实摄影风格，自然光，无人物，${locationName}的全景远景镜头，`,
-      `场景：${spatialDesc}，画面清晰，高分辨率，无人物无水印`,
+      `## 鍙傝€冨浘鎻愮ず璇峘,
+      `鐪熶汉鍐欏疄鎽勫奖椋庢牸锛岃嚜鐒跺厜锛屾棤浜虹墿锛?{locationName}鐨勫叏鏅繙鏅暅澶达紝`,
+      `鍦烘櫙锛?{spatialDesc}锛岀敾闈㈡竻鏅帮紝楂樺垎杈ㄧ巼锛屾棤浜虹墿鏃犳按鍗癭,
     ].join("\n");
 
     const outputDir = novelPaths.scenesDir(novelName);
@@ -1040,7 +1030,7 @@ export const generateSceneTool = tool({
       "utf-8",
     );
 
-    return `场景 ${locationName} 设定已生成：${id}\n文件：${outputPath}\n提示词可直接复制到即梦/可灵生成场景底图`;
+    return `鍦烘櫙 ${locationName} 璁惧畾宸茬敓鎴愶細${id}\n鏂囦欢锛?{outputPath}\n鎻愮ず璇嶅彲鐩存帴澶嶅埗鍒板嵆姊?鍙伒鐢熸垚鍦烘櫙搴曞浘`;
   },
 });
 ```
@@ -1054,7 +1044,7 @@ git commit -m "feat: add generate_scene tool"
 
 ---
 
-### Task 8: Tool — generate_prop
+### Task 8: Tool 鈥?generate_prop
 
 **Files:**
 - Create: `src/tools/generate-prop.ts`
@@ -1085,11 +1075,11 @@ async function loadProgress(novelName: string): Promise<Progress> {
 
 export const generatePropTool = tool({
   description:
-    "为道具生成设定文件（.md），包含外观描述和参考图提示词。如果道具已存在则跳过。",
+    "涓洪亾鍏风敓鎴愯瀹氭枃浠讹紙.md锛夛紝鍖呭惈澶栬鎻忚堪鍜屽弬鑰冨浘鎻愮ず璇嶃€傚鏋滈亾鍏峰凡瀛樺湪鍒欒烦杩囥€?,
   args: {
-    novel_name: tool.schema.string().describe("小说名称"),
-    name: tool.schema.string().describe("道具名称"),
-    description: tool.schema.string().describe("道具外观描述（材质、颜色、尺寸等）"),
+    novel_name: tool.schema.string().describe("灏忚鍚嶇О"),
+    name: tool.schema.string().describe("閬撳叿鍚嶇О"),
+    description: tool.schema.string().describe("閬撳叿澶栬鎻忚堪锛堟潗璐ㄣ€侀鑹层€佸昂瀵哥瓑锛?),
   },
   async execute(params) {
     const novelName = params.novel_name;
@@ -1100,7 +1090,7 @@ export const generatePropTool = tool({
 
     const existing = progress.established_props.find(p => p.name === name);
     if (existing) {
-      return `道具 ${name} 已存在：${existing.id}，文件：${existing.file}，跳过创建。`;
+      return `閬撳叿 ${name} 宸插瓨鍦細${existing.id}锛屾枃浠讹細${existing.file}锛岃烦杩囧垱寤恒€俙;
     }
 
     const idNum = progress.next_id.props;
@@ -1109,11 +1099,11 @@ export const generatePropTool = tool({
     const content = [
       `# ${name}`,
       ``,
-      `## 描述`,
+      `## 鎻忚堪`,
       description,
       ``,
-      `## 参考图提示词`,
-      `${description}，白色纯净背景，高细节，真人写实风格，自然光`,
+      `## 鍙傝€冨浘鎻愮ず璇峘,
+      `${description}锛岀櫧鑹茬函鍑€鑳屾櫙锛岄珮缁嗚妭锛岀湡浜哄啓瀹為鏍硷紝鑷劧鍏塦,
     ].join("\n");
 
     const outputDir = novelPaths.propsDir(novelName);
@@ -1140,7 +1130,7 @@ export const generatePropTool = tool({
       "utf-8",
     );
 
-    return `道具 ${name} 设定已生成：${id}\n文件：${outputPath}\n提示词可直接复制到即梦/可灵生成道具参考图`;
+    return `閬撳叿 ${name} 璁惧畾宸茬敓鎴愶細${id}\n鏂囦欢锛?{outputPath}\n鎻愮ず璇嶅彲鐩存帴澶嶅埗鍒板嵆姊?鍙伒鐢熸垚閬撳叿鍙傝€冨浘`;
   },
 });
 ```
@@ -1154,7 +1144,7 @@ git commit -m "feat: add generate_prop tool"
 
 ---
 
-### Task 9: Tool — direct_storyboard
+### Task 9: Tool 鈥?direct_storyboard
 
 **Files:**
 - Create: `src/tools/direct-storyboard.ts`
@@ -1170,63 +1160,44 @@ import { tool } from "@opencode-ai/plugin";
 import { novelPaths } from "../utils/paths.js";
 
 const STORYBOARD_RULES = `
-【分镜提示词写作规则】
+銆愬垎闀滄彁绀鸿瘝鍐欎綔瑙勫垯銆?
+姣忎釜 panel 鐨勬彁绀鸿瘝鏄敤浜庡彲鐏礎I/鍗虫ⅵAI鐢熸垚瑙嗛鐨勬枃鏈弿杩般€?
+1. 瑙掕壊寮曠敤鏍煎紡锛氫娇鐢ㄣ€恈haractersXXX銆戞爣璁板紩鐢ㄨ鑹诧紝濡傘€恈haracters001銆戠┛鐧借壊T鎭ょ殑鐢风敓
+2. 鍦烘櫙寮曠敤鏍煎紡锛氫娇鐢ㄣ€恠cenesXXX銆戞爣璁板紩鐢ㄥ満鏅紝濡傞潰瀵归暅澶村湪銆恠cenes001銆戣蛋寤婄紦姝ヨ蛋鍚戞姤鍒板彴
+3. 閬撳叿寮曠敤鏍煎紡锛氫娇鐢ㄣ€恜ropXXX銆戞爣璁板紩鐢ㄩ亾鍏凤紝濡傚井寰话澶存湜鍚戠煶纰戙€恜rop001銆?4. 澶氳鑹叉椂姣忎釜瑙掕壊鍓嶉兘瑕佸姞瀵瑰簲鏍囪锛屾柟渚跨敤鎴锋墜鍔ㄥ尮閰嶅弬鑰冨浘
 
-每个 panel 的提示词是用于可灵AI/即梦AI生成视频的文本描述。
+銆愭彁绀鸿瘝鍐欎綔瑕佺礌銆?- 瑙掕壊锛氱敤鏍囪+鏈嶈/鍔ㄤ綔鎸囦唬锛堝銆屻€恈haracters001銆戠┛鐧借壊T鎭よ儗鍗曡偐鍖呯殑鐢风敓銆嶏級
+- 鏈嶈锛氫娇鐢ㄥ綋鍓?beat 鐨勬湇瑁呮弿杩帮紙鍙兘涓庤鑹查粯璁や笉鍚岋級
+- 鍔ㄤ綔/琛ㄦ儏锛氱畝娲佹弿杩板姩鎬佸彉鍖栵紙濡傘€岀紦姝ヨ蛋鍚戙€嶃€岃〃鎯呬粠濂藉杞负鐤戞儜銆嶏級
+- 鑳屾櫙锛氭牴鎹満鏅幆澧冩弿杩?- 鏃犺鑹?panel锛氱洿鎺ユ弿杩扮敾闈㈠唴瀹?
+銆愮姝€戜笉瑕佸啓鐢诲箙姣斾緥锛堢敤鎴峰湪AI骞冲彴閫夋嫨锛?
+銆愭櫙鍒娇鐢ㄨ鍒欍€?- 寤虹珛闀滃ご beat锛堥涓?beat 鎴栬鑹插垪琛ㄥ彉鍖栵級锛氱 1 寮?panel 鐢ㄥ叏鏅?杩滄櫙
+- 闈炲缓绔嬮暅澶?beat锛氭墍鏈?panel 鐢ㄨ繎鏅?鐗瑰啓
 
-1. 角色引用格式：使用【charactersXXX】标记引用角色，如【characters001】穿白色T恤的男生
-2. 场景引用格式：使用【scenesXXX】标记引用场景，如面对镜头在【scenes001】走廊缓步走向报到台
-3. 道具引用格式：使用【propXXX】标记引用道具，如微微仰头望向石碑【prop001】
-4. 多角色时每个角色前都要加对应标记，方便用户手动匹配参考图
+銆愬垎闀滄暟閲忚鍒欍€憄anel_count 鍙兘鏄?1銆?銆?锛?- 1 寮狅細绾繃鍦恒€佹棤鍙拌瘝
+- 4 寮狅細绠€鍗曞姩浣溿€佸皯閲忓彴璇?- 6 寮狅細澶氬彴璇嶃€佸瑙掕壊浜や簰
 
-【提示词写作要素】
-- 角色：用标记+服装/动作指代（如「【characters001】穿白色T恤背单肩包的男生」）
-- 服装：使用当前 beat 的服装描述（可能与角色默认不同）
-- 动作/表情：简洁描述动态变化（如「缓步走向」「表情从好奇转为疑惑」）
-- 背景：根据场景环境描述
-- 无角色 panel：直接描述画面内容
-
-【禁止】不要写画幅比例（用户在AI平台选择）
-
-【景别使用规则】
-- 建立镜头 beat（首个 beat 或角色列表变化）：第 1 张 panel 用全景/远景
-- 非建立镜头 beat：所有 panel 用近景/特写
-
-【分镜数量规则】panel_count 只能是 1、4、6：
-- 1 张：纯过场、无台词
-- 4 张：简单动作、少量台词
-- 6 张：多台词、多角色交互
-
-【时长规则】
-- 全景/远景：4-6秒
-- 近景：2-4秒
-- 特写：1-2秒
-
-【输出格式】每个 panel 格式：
-## Panel N（景别 · X秒）
-【角色标记】角色动作表情描述，在【场景标记】场景中做什么，相关【道具标记】道具。
-
-**涉及：** 标记列表(对应角色/场景/道具名)
-**景别：** 景别
-**时长：** X秒
-
-单角色时不需要在描述中加标记前缀，只在**涉及**中列出。
-
-【禁止使用这些词】侧面光、阴影中、光线偏冷、氛围偏暗、黑暗
-【禁止】字符串中不得出现英文双引号，用「」替代`;
+銆愭椂闀胯鍒欍€?- 鍏ㄦ櫙/杩滄櫙锛?-6绉?- 杩戞櫙锛?-4绉?- 鐗瑰啓锛?-2绉?
+銆愯緭鍑烘牸寮忋€戞瘡涓?panel 鏍煎紡锛?## Panel N锛堟櫙鍒?路 X绉掞級
+銆愯鑹叉爣璁般€戣鑹插姩浣滆〃鎯呮弿杩帮紝鍦ㄣ€愬満鏅爣璁般€戝満鏅腑鍋氫粈涔堬紝鐩稿叧銆愰亾鍏锋爣璁般€戦亾鍏枫€?
+**娑夊強锛?* 鏍囪鍒楄〃(瀵瑰簲瑙掕壊/鍦烘櫙/閬撳叿鍚?
+**鏅埆锛?* 鏅埆
+**鏃堕暱锛?* X绉?
+鍗曡鑹叉椂涓嶉渶瑕佸湪鎻忚堪涓姞鏍囪鍓嶇紑锛屽彧鍦?*娑夊強**涓垪鍑恒€?
+銆愮姝娇鐢ㄨ繖浜涜瘝銆戜晶闈㈠厜銆侀槾褰变腑銆佸厜绾垮亸鍐枫€佹皼鍥村亸鏆椼€侀粦鏆?銆愮姝€戝瓧绗︿覆涓笉寰楀嚭鐜拌嫳鏂囧弻寮曞彿锛岀敤銆屻€嶆浛浠;
 
 export const directStoryboardTool = tool({
   description:
-    "根据 scene_data.json 中的单个 beat 数据，设计该 beat 的分镜，输出 Markdown 格式的分镜脚本。" +
-    "每个 panel 包含可直接用于可灵AI/即梦AI的视频生成提示词，使用【charactersXXX】【scenesXXX】【propXXX】标记引用资源。",
+    "鏍规嵁 scene_data.json 涓殑鍗曚釜 beat 鏁版嵁锛岃璁¤ beat 鐨勫垎闀滐紝杈撳嚭 Markdown 鏍煎紡鐨勫垎闀滆剼鏈€? +
+    "姣忎釜 panel 鍖呭惈鍙洿鎺ョ敤浜庡彲鐏礎I/鍗虫ⅵAI鐨勮棰戠敓鎴愭彁绀鸿瘝锛屼娇鐢ㄣ€恈haractersXXX銆戙€恠cenesXXX銆戙€恜ropXXX銆戞爣璁板紩鐢ㄨ祫婧愩€?,
   args: {
-    novel_name: tool.schema.string().describe("小说名称"),
-    episode_num: tool.schema.number().describe("集数编号"),
-    scene_json: tool.schema.string().describe("scene_data.json 文件路径"),
-    scene_id: tool.schema.string().describe("要处理的场景 ID（如 'scene_01'）"),
-    beat_num: tool.schema.number().describe("要处理的 beat 编号"),
-    script_file: tool.schema.string().optional().describe("剧本文件路径（用于查找台词和视觉细节）"),
-    prev_panels_file: tool.schema.string().optional().describe("上一集某个 panels 文件路径（风格参考）"),
+    novel_name: tool.schema.string().describe("灏忚鍚嶇О"),
+    episode_num: tool.schema.number().describe("闆嗘暟缂栧彿"),
+    scene_json: tool.schema.string().describe("scene_data.json 鏂囦欢璺緞"),
+    scene_id: tool.schema.string().describe("瑕佸鐞嗙殑鍦烘櫙 ID锛堝 'scene_01'锛?),
+    beat_num: tool.schema.number().describe("瑕佸鐞嗙殑 beat 缂栧彿"),
+    script_file: tool.schema.string().optional().describe("鍓ф湰鏂囦欢璺緞锛堢敤浜庢煡鎵惧彴璇嶅拰瑙嗚缁嗚妭锛?),
+    prev_panels_file: tool.schema.string().optional().describe("涓婁竴闆嗘煇涓?panels 鏂囦欢璺緞锛堥鏍煎弬鑰冿級"),
   },
   async execute(params) {
     const novelName = params.novel_name;
@@ -1239,11 +1210,11 @@ export const directStoryboardTool = tool({
       const sceneData = JSON.parse(await fs.readFile(filePath, "utf-8"));
       const allScenes: any[] = sceneData.scenes ?? [];
       const scene = allScenes.find((s: any) => s.id === targetSceneId);
-      if (!scene) return `未找到场景 ${targetSceneId}`;
+      if (!scene) return `鏈壘鍒板満鏅?${targetSceneId}`;
 
       const beats: any[] = scene.beats ?? [];
       const beat = beats.find((b: any) => b.num === targetBeatNum);
-      if (!beat) return `未找到 beat ${targetBeatNum}`;
+      if (!beat) return `鏈壘鍒?beat ${targetBeatNum}`;
 
       const beatIndex = beats.indexOf(beat);
       let isEstablishing = beatIndex === 0;
@@ -1282,7 +1253,7 @@ export const directStoryboardTool = tool({
           try {
             const filePath = path.join(novelDir, info.file);
             const content = await fs.readFile(filePath, "utf-8");
-            characterRefText += `\n角色 ${c.name}（${info.id}）设定：\n${content}\n`;
+            characterRefText += `\n瑙掕壊 ${c.name}锛?{info.id}锛夎瀹氾細\n${content}\n`;
           } catch { /* */ }
         }
       }
@@ -1293,7 +1264,7 @@ export const directStoryboardTool = tool({
         try {
           const filePath = path.join(novelDir, sceneInfo.file);
           const content = await fs.readFile(filePath, "utf-8");
-          sceneRefText = `\n当前场景 ${scene.location}（${sceneInfo.id}）设定：\n${content}\n`;
+          sceneRefText = `\n褰撳墠鍦烘櫙 ${scene.location}锛?{sceneInfo.id}锛夎瀹氾細\n${content}\n`;
         } catch { /* */ }
       }
 
@@ -1304,7 +1275,7 @@ export const directStoryboardTool = tool({
           try {
             const filePath = path.join(novelDir, pInfo.file);
             const content = await fs.readFile(filePath, "utf-8");
-            propRefText += `\n道具 ${propName}（${pInfo.id}）设定：\n${content}\n`;
+            propRefText += `\n閬撳叿 ${propName}锛?{pInfo.id}锛夎瀹氾細\n${content}\n`;
           } catch { /* */ }
         }
       }
@@ -1313,7 +1284,7 @@ export const directStoryboardTool = tool({
       if (params.prev_panels_file) {
         try {
           const content = await fs.readFile(params.prev_panels_file, "utf-8");
-          styleRefText = `\n上一集分镜风格参考：\n${content}\n请保持类似的叙事节奏和镜头语言风格。\n`;
+          styleRefText = `\n涓婁竴闆嗗垎闀滈鏍煎弬鑰冿細\n${content}\n璇蜂繚鎸佺被浼肩殑鍙欎簨鑺傚鍜岄暅澶磋瑷€椋庢牸銆俓n`;
         } catch { /* */ }
       }
 
@@ -1335,30 +1306,30 @@ export const directStoryboardTool = tool({
       );
 
       return [
-        `场景数据已读取。`,
+        `鍦烘櫙鏁版嵁宸茶鍙栥€俙,
         ``,
-        `请为该 beat 设计分镜，直接输出 Markdown 格式的分镜脚本。`,
+        `璇蜂负璇?beat 璁捐鍒嗛暅锛岀洿鎺ヨ緭鍑?Markdown 鏍煎紡鐨勫垎闀滆剼鏈€俙,
         ``,
-        `场景信息：${scene.location}（${scene.scene_type}）`,
-        `该 beat 是${isEstablishing ? "建立镜头 beat（第 1 张 panel 用全景或远景）" : "非建立镜头 beat（所有 panel 一律用近景或特写）"}`,
+        `鍦烘櫙淇℃伅锛?{scene.location}锛?{scene.scene_type}锛塦,
+        `璇?beat 鏄?{isEstablishing ? "寤虹珛闀滃ご beat锛堢 1 寮?panel 鐢ㄥ叏鏅垨杩滄櫙锛? : "闈炲缓绔嬮暅澶?beat锛堟墍鏈?panel 涓€寰嬬敤杩戞櫙鎴栫壒鍐欙級"}`,
         ``,
         characterRefText,
         sceneRefText,
         propRefText,
         styleRefText,
-        `Beat 数据：`,
+        `Beat 鏁版嵁锛歚,
         JSON.stringify(beatData, null, 2),
         ``,
-        `角色服装参考：`,
-        ...(chars.map((c: any) => `${c.name}：${c.clothing ?? "未指定"}`)),
+        `瑙掕壊鏈嶈鍙傝€冿細`,
+        ...(chars.map((c: any) => `${c.name}锛?{c.clothing ?? "鏈寚瀹?}`)),
         ``,
         STORYBOARD_RULES,
         ``,
-        `输出文件路径：${outputPath}`,
-        `请用内置 write 工具保存到该路径。`,
+        `杈撳嚭鏂囦欢璺緞锛?{outputPath}`,
+        `璇风敤鍐呯疆 write 宸ュ叿淇濆瓨鍒拌璺緞銆俙,
       ].join("\n");
     } catch (err) {
-      return `读取场景数据失败: ${err}`;
+      return `璇诲彇鍦烘櫙鏁版嵁澶辫触: ${err}`;
     }
   },
 });
@@ -1373,7 +1344,7 @@ git commit -m "feat: add direct_storyboard tool"
 
 ---
 
-### Task 10: Tool — save_episode_meta
+### Task 10: Tool 鈥?save_episode_meta
 
 **Files:**
 - Create: `src/tools/save-episode-meta.ts`
@@ -1387,18 +1358,18 @@ import { novelPaths } from "../utils/paths.js";
 
 export const saveEpisodeMetaTool = tool({
   description:
-    "生成本集的 episode_meta.json 并更新改编进度。" +
-    "汇总本集使用的角色/场景/道具（含 is_new 标记和对应 ID），提取 hooks。",
+    "鐢熸垚鏈泦鐨?episode_meta.json 骞舵洿鏂版敼缂栬繘搴︺€? +
+    "姹囨€绘湰闆嗕娇鐢ㄧ殑瑙掕壊/鍦烘櫙/閬撳叿锛堝惈 is_new 鏍囪鍜屽搴?ID锛夛紝鎻愬彇 hooks銆?,
   args: {
-    novel_name: tool.schema.string().describe("小说名称"),
-    episode_num: tool.schema.number().describe("集数编号"),
-    title: tool.schema.string().describe("本集标题"),
-    source_chapters: tool.schema.string().describe("改编的章节号列表，JSON 数组"),
-    characters: tool.schema.string().describe("角色列表，JSON 数组 [{name, id, is_new, setting_file}]"),
-    scenes: tool.schema.string().describe("场景列表，JSON 数组 [{name, id, is_new, setting_file}]"),
-    props: tool.schema.string().describe("道具列表，JSON 数组 [{name, id, is_new, setting_file}]"),
-    hooks: tool.schema.string().describe("本集末尾悬念，JSON 数组"),
-    summary: tool.schema.string().describe("本集剧情摘要"),
+    novel_name: tool.schema.string().describe("灏忚鍚嶇О"),
+    episode_num: tool.schema.number().describe("闆嗘暟缂栧彿"),
+    title: tool.schema.string().describe("鏈泦鏍囬"),
+    source_chapters: tool.schema.string().describe("鏀圭紪鐨勭珷鑺傚彿鍒楄〃锛孞SON 鏁扮粍"),
+    characters: tool.schema.string().describe("瑙掕壊鍒楄〃锛孞SON 鏁扮粍 [{name, id, is_new, setting_file}]"),
+    scenes: tool.schema.string().describe("鍦烘櫙鍒楄〃锛孞SON 鏁扮粍 [{name, id, is_new, setting_file}]"),
+    props: tool.schema.string().describe("閬撳叿鍒楄〃锛孞SON 鏁扮粍 [{name, id, is_new, setting_file}]"),
+    hooks: tool.schema.string().describe("鏈泦鏈熬鎮康锛孞SON 鏁扮粍"),
+    summary: tool.schema.string().describe("鏈泦鍓ф儏鎽樿"),
   },
   async execute(params) {
     const novelName = params.novel_name;
@@ -1415,7 +1386,7 @@ export const saveEpisodeMetaTool = tool({
       props = JSON.parse(params.props);
       hooks = JSON.parse(params.hooks);
     } catch (err) {
-      return `JSON 解析失败: ${err}`;
+      return `JSON 瑙ｆ瀽澶辫触: ${err}`;
     }
 
     try {
@@ -1446,15 +1417,15 @@ export const saveEpisodeMetaTool = tool({
       await fs.writeFile(progressPath, JSON.stringify(progress, null, 4), "utf-8");
 
       return [
-        `episode_meta.json 已保存: ${metaPath}`,
-        `本集角色: ${characters.length}（新 ${characters.filter((c: any) => c.is_new).length}）`,
-        `本集场景: ${scenes.length}（新 ${scenes.filter((s: any) => s.is_new).length}）`,
-        `本集道具: ${props.length}（新 ${props.filter((p: any) => p.is_new).length}）`,
-        `悬念钩子: ${hooks.join("; ") || "无"}`,
-        `改编进度已更新`,
+        `episode_meta.json 宸蹭繚瀛? ${metaPath}`,
+        `鏈泦瑙掕壊: ${characters.length}锛堟柊 ${characters.filter((c: any) => c.is_new).length}锛塦,
+        `鏈泦鍦烘櫙: ${scenes.length}锛堟柊 ${scenes.filter((s: any) => s.is_new).length}锛塦,
+        `鏈泦閬撳叿: ${props.length}锛堟柊 ${props.filter((p: any) => p.is_new).length}锛塦,
+        `鎮康閽╁瓙: ${hooks.join("; ") || "鏃?}`,
+        `鏀圭紪杩涘害宸叉洿鏂癭,
       ].join("\n");
     } catch (err) {
-      return `元数据保存失败: ${err}`;
+      return `鍏冩暟鎹繚瀛樺け璐? ${err}`;
     }
   },
 });
@@ -1469,7 +1440,50 @@ git commit -m "feat: add save_episode_meta tool"
 
 ---
 
-### Task 11: Plugin Entry
+### Task 11: Global Style Control
+
+**Files:**
+- Create: `src/utils/style.ts`
+- Create: `src/tools/init-novel-style.ts`
+- Modify: `src/utils/paths.ts` 鈥?add `globalStyle` path
+
+- [ ] **Step 1: Create style.ts utility**
+
+Provides `readGlobalStyle(novelName)` and `styleToPromptContext(style)` for all tools to use. Contains `GlobalStyle` interface and `DEFAULT_STYLE` with sensible defaults (鐪熶汉鍐欏疄鎽勫奖).
+
+- [ ] **Step 2: Add globalStyle path to paths.ts**
+
+```typescript
+globalStyle: (novelName: string) =>
+    path.join(PATHS.workspace, novelName, "鍏ㄥ眬椋庢牸璁惧畾.json"),
+```
+
+- [ ] **Step 3: Create init-novel-style.ts tool**
+
+Tool `init_novel_style`: creates or updates `鍏ㄥ眬椋庢牸璁惧畾.json`. All fields optional 鈥?only updates what's provided, keeps existing values for the rest. Returns current full config after save.
+
+- [ ] **Step 4: Update generate-character/scene/prop to read style**
+
+Each tool calls `readGlobalStyle(novelName)` and uses `style.character_art_style` / `scene_art_style` / `prop_art_style` + `custom_prompt_prefix/suffix` to build prompts instead of hardcoded "鐪熶汉鍐欏疄椋庢牸".
+
+- [ ] **Step 5: Update direct-storyboard to inject style context**
+
+Calls `readGlobalStyle` + `styleToPromptContext` and prepends the full style context before the beat data in the returned prompt.
+
+- [ ] **Step 6: Update scan-novel to inject style into script generation**
+
+Calls `readGlobalStyle` + `styleToPromptContext` and adds a `== 鍏ㄥ眬椋庢牸璁惧畾 ==` section between progress and chapter list.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add -A
+git commit -m "feat: add global style control"
+```
+
+---
+
+### Task 12: Plugin Entry
 
 **Files:**
 - Create: `src/plugin.ts`
@@ -1515,7 +1529,7 @@ git commit -m "feat: add plugin entry point"
 
 ---
 
-### Task 12: Commands
+### Task 13: Commands
 
 **Files:**
 - Create: `src/commands/story-solo.md`
@@ -1526,81 +1540,61 @@ git commit -m "feat: add plugin entry point"
 
 ```markdown
 ---
-description: 全自动小说改编流水线（剧本→解析→设定→分镜）
-subtask: true
+description: 鍏ㄨ嚜鍔ㄥ皬璇存敼缂栨祦姘寸嚎锛堝墽鏈啋瑙ｆ瀽鈫掕瀹氣啋鍒嗛暅锛?subtask: true
 ---
 
-你是一个短剧改编流水线执行器。请按顺序执行以下阶段，使用提供的工具完成小说到分镜的完整改编：
+浣犳槸涓€涓煭鍓ф敼缂栨祦姘寸嚎鎵ц鍣ㄣ€傝鎸夐『搴忔墽琛屼互涓嬮樁娈碉紝浣跨敤鎻愪緵鐨勫伐鍏峰畬鎴愬皬璇村埌鍒嗛暅鐨勫畬鏁存敼缂栵細
 
-**小说名称：** $ARGUMENTS
+**灏忚鍚嶇О锛?* $ARGUMENTS
 
-**执行流程：**
+**鎵ц娴佺▼锛?*
 
-1. **Stage A — 剧本创作**
-   - 调用 scan_novel，参数 novel_name="$ARGUMENTS"
-   - 根据返回的章节内容和改编原则，生成一集完整的短剧剧本
-   - 调用 save_script 保存剧本
+1. **Stage A 鈥?鍓ф湰鍒涗綔**
+   - 璋冪敤 scan_novel锛屽弬鏁?novel_name="$ARGUMENTS"
+   - 鏍规嵁杩斿洖鐨勭珷鑺傚唴瀹瑰拰鏀圭紪鍘熷垯锛岀敓鎴愪竴闆嗗畬鏁寸殑鐭墽鍓ф湰
+   - 璋冪敤 save_script 淇濆瓨鍓ф湰
 
-2. **Stage B — 剧本解析**
-   - 调用 parse_script，参数 script_file 为 save_script 返回的剧本路径
-   - 根据返回的格式规范，将剧本解析为 scene_data.json
-   - 用内置 write 工具保存到 parse_script 指定的路径
+2. **Stage B 鈥?鍓ф湰瑙ｆ瀽**
+   - 璋冪敤 parse_script锛屽弬鏁?script_file 涓?save_script 杩斿洖鐨勫墽鏈矾寰?   - 鏍规嵁杩斿洖鐨勬牸寮忚鑼冿紝灏嗗墽鏈В鏋愪负 scene_data.json
+   - 鐢ㄥ唴缃?write 宸ュ叿淇濆瓨鍒?parse_script 鎸囧畾鐨勮矾寰?
+3. **Stage C 鈥?璧勬簮璁惧畾鐢熸垚**
+   - 璇诲彇 scene_data.json锛屾彁鍙栨墍鏈夎鑹层€佸満鏅€侀亾鍏?   - 瀵规瘮鏀圭紪杩涘害涓殑宸叉湁璧勬簮锛屽彧鐢熸垚鏂板鐨勶細
+     - 璋冪敤 generate_character 鐢熸垚鏂拌鑹茶瀹?     - 璋冪敤 generate_scene 鐢熸垚鏂板満鏅瀹?     - 璋冪敤 generate_prop 鐢熸垚鏂伴亾鍏疯瀹?
+4. **Stage D 鈥?鍒嗛暅瀵兼紨**
+   - 閬嶅巻 scene_data.json 涓殑姣忎釜 scene 鐨勬瘡涓?beat
+   - 瀵规瘡涓?beat 璋冪敤 direct_storyboard 鐢熸垚鍒嗛暅鑴氭湰
+   - 鐢ㄥ唴缃?write 宸ュ叿淇濆瓨 panels Markdown 鏂囦欢
 
-3. **Stage C — 资源设定生成**
-   - 读取 scene_data.json，提取所有角色、场景、道具
-   - 对比改编进度中的已有资源，只生成新增的：
-     - 调用 generate_character 生成新角色设定
-     - 调用 generate_scene 生成新场景设定
-     - 调用 generate_prop 生成新道具设定
+5. **Stage E 鈥?鍏冩暟鎹繚瀛?*
+   - 璋冪敤 save_episode_meta 淇濆瓨鏈泦鍏冩暟鎹苟鏇存柊鏀圭紪杩涘害
 
-4. **Stage D — 分镜导演**
-   - 遍历 scene_data.json 中的每个 scene 的每个 beat
-   - 对每个 beat 调用 direct_storyboard 生成分镜脚本
-   - 用内置 write 工具保存 panels Markdown 文件
-
-5. **Stage E — 元数据保存**
-   - 调用 save_episode_meta 保存本集元数据并更新改编进度
-
-完成后汇报：生成了哪些文件，新增了哪些角色/场景/道具，本集悬念是什么。
-```
+瀹屾垚鍚庢眹鎶ワ細鐢熸垚浜嗗摢浜涙枃浠讹紝鏂板浜嗗摢浜涜鑹?鍦烘櫙/閬撳叿锛屾湰闆嗘偓蹇垫槸浠€涔堛€?```
 
 - [ ] **Step 2: Create story-custom.md**
 
 ```markdown
 ---
-description: 分步小说改编（每阶段暂停确认）
----
+description: 鍒嗘灏忚鏀圭紪锛堟瘡闃舵鏆傚仠纭锛?---
 
-你是一个短剧改编助手。用户会告诉你小说名称和要执行哪个阶段。
+浣犳槸涓€涓煭鍓ф敼缂栧姪鎵嬨€傜敤鎴蜂細鍛婅瘔浣犲皬璇村悕绉板拰瑕佹墽琛屽摢涓樁娈点€?
+**灏忚鍚嶇О锛?* $1
+**鎵ц闃舵锛?* $2
 
-**小说名称：** $1
-**执行阶段：** $2
-
-可用阶段：
-- A: 剧本创作（scan_novel → save_script）
-- B: 剧本解析（parse_script → scene_data.json）
-- C: 资源设定（generate_character/scene/prop）
-- D: 分镜导演（direct_storyboard → panels/*.md）
-- E: 元数据保存（save_episode_meta）
-
-请执行用户指定的阶段，完成后汇报结果并等待下一步指令。
-```
+鍙敤闃舵锛?- A: 鍓ф湰鍒涗綔锛坰can_novel 鈫?save_script锛?- B: 鍓ф湰瑙ｆ瀽锛坧arse_script 鈫?scene_data.json锛?- C: 璧勬簮璁惧畾锛坓enerate_character/scene/prop锛?- D: 鍒嗛暅瀵兼紨锛坉irect_storyboard 鈫?panels/*.md锛?- E: 鍏冩暟鎹繚瀛橈紙save_episode_meta锛?
+璇锋墽琛岀敤鎴锋寚瀹氱殑闃舵锛屽畬鎴愬悗姹囨姤缁撴灉骞剁瓑寰呬笅涓€姝ユ寚浠ゃ€?```
 
 - [ ] **Step 3: Create story-status.md**
 
 ```markdown
 ---
-description: 查看小说改编进度
+description: 鏌ョ湅灏忚鏀圭紪杩涘害
 agent: plan
 ---
 
-请读取 workspace/ 目录下所有小说的 改编进度.json 文件，汇总展示：
-- 每部小说的名称、已改编集数、下一集信息
-- 已建立的角色（含 ID）、场景（含 ID）、道具（含 ID）
-- 当前悬念钩子
-- 下一集将从第几章开始
-
-用户指定的小说名称：$ARGUMENTS（如果为空则展示所有）
+璇疯鍙?workspace/ 鐩綍涓嬫墍鏈夊皬璇寸殑 鏀圭紪杩涘害.json 鏂囦欢锛屾眹鎬诲睍绀猴細
+- 姣忛儴灏忚鐨勫悕绉般€佸凡鏀圭紪闆嗘暟銆佷笅涓€闆嗕俊鎭?- 宸插缓绔嬬殑瑙掕壊锛堝惈 ID锛夈€佸満鏅紙鍚?ID锛夈€侀亾鍏凤紙鍚?ID锛?- 褰撳墠鎮康閽╁瓙
+- 涓嬩竴闆嗗皢浠庣鍑犵珷寮€濮?
+鐢ㄦ埛鎸囧畾鐨勫皬璇村悕绉帮細$ARGUMENTS锛堝鏋滀负绌哄垯灞曠ず鎵€鏈夛級
 ```
 
 - [ ] **Step 4: Copy commands to .opencode/commands/ (for local testing)**
@@ -1616,7 +1610,7 @@ git commit -m "feat: add slash commands"
 
 ---
 
-### Task 13: Integration & Typecheck
+### Task 14: Integration & Typecheck
 
 **Files:**
 - Modify: `tsconfig.json` (if needed)
@@ -1634,3 +1628,4 @@ Expected: No errors
 git add -A
 git commit -m "chore: fix type errors and finalize"
 ```
+
